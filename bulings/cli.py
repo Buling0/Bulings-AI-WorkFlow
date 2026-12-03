@@ -15,7 +15,7 @@ HELP_TEXT = """用法
   bulings design --project <Unity工程> --name <策划案名> --decide <选项id>[,<选项id>] [--note "补充想法"] [--model <模型>]
   bulings design --project <Unity工程> --name <策划案名> --finish [--force]
   bulings design --project <Unity工程> --name <策划案名> --history [--json]
-  bulings run --project <Unity工程> --design <策划案> [--prefab <预制体> ...] [--name <功能名>] [--dev-spec <路径>] [--feature-doc <路径>] [--no-dev-spec] [--no-feature-doc] [--no-framework] [--no-flow] [--model <模型>]
+  bulings run --project <Unity工程> (--design <策划案> | --bug <bug单链接>) [--prefab <预制体> ...] [--name <功能名>] [--dev-spec <路径>] [--feature-doc <路径>] [--no-dev-spec] [--no-feature-doc] [--no-framework] [--no-flow] [--model <模型>]
   bulings split --project <Unity工程> --design <策划案> [--name <功能名>] [--output <路径>] [--model <模型>]
   bulings kb --project <Unity工程> --action <init|update|check> [--name <功能名>] [--model <模型>]
   bulings resume --project <Unity工程> --run <slug> [--confirm-flow | --no-flow]
@@ -70,6 +70,7 @@ class ParsedArgs:
     command: str | None = None
     project: str | None = None
     design: str | None = None
+    bug: str | None = None
     prefabs: list[str] = field(default_factory=list)
     name: str | None = None
     dev_spec: str | None = None
@@ -173,8 +174,11 @@ def init_command(project: str) -> int:
 
 
 def run_command(args: ParsedArgs, project: str) -> int:
-    if not args.design:
-        print("缺少 --design <策划案>", file=sys.stderr)
+    if not args.design and not args.bug:
+        print("缺少 --design <策划案> 或 --bug <bug单链接>", file=sys.stderr)
+        return 1
+    if args.design and args.bug:
+        print("--design 和 --bug 只能二选一", file=sys.stderr)
         return 1
     from bulings.runner import RunCommand, run_workflow
 
@@ -182,6 +186,7 @@ def run_command(args: ParsedArgs, project: str) -> int:
         RunCommand(
             project=project,
             design=args.design,
+            bug_url=args.bug,
             prefabs=args.prefabs,
             name=args.name,
             overrides=RunOverrides(
@@ -277,6 +282,7 @@ def parse_args(argv: list[str]) -> ParsedArgs:
         command=namespace.command,
         project=namespace.project,
         design=namespace.design,
+        bug=namespace.bug,
         prefabs=prefabs,
         name=namespace.name,
         dev_spec=namespace.dev_spec,
@@ -315,6 +321,7 @@ def _build_parser() -> BulingsParser:
     parser.add_argument("--help", "-h", action="store_true")
     parser.add_argument("--project")
     parser.add_argument("--design")
+    parser.add_argument("--bug", dest="bug")
     parser.add_argument("--name")
     parser.add_argument("--dev-spec", dest="dev_spec")
     parser.add_argument("--feature-doc", dest="feature_doc")

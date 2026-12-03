@@ -87,6 +87,7 @@ def analyze_prompt(context: PromptContext) -> str:
             "",
             f"功能名：{context.feature}",
             f"策划案：{context.design_path}",
+            "如果这是由 bug 单链接生成的输入：先打开并读取文档中的来源链接。链接内容是本次修复的唯一需求来源；读取失败、权限不足或描述不清时，必须把具体缺失项写入阻断任务的 blockedReason，并在最终回复中明确向用户提问，停在分析阶段，不得猜测。",
             "预制体：",
             prefabs,
             f"任务文件（必须写入）：{context.tasks_path}",

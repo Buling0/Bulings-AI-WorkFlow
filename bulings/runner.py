@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import sys
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
@@ -97,7 +98,8 @@ BLOCKED_GAP_NOTE = (
 @dataclass
 class RunCommand:
     project: str
-    design: str
+    design: str | None
+    bug_url: str | None
     prefabs: list[str]
     name: str | None
     overrides: RunOverrides
@@ -197,7 +199,7 @@ def run_workflow(command: RunCommand) -> int:
         print("工作模式至少提供一个 --prefab <预制体>（独游模式可以不给）。", file=sys.stderr)
         return 1
 
-    design_path = _resolve_existing_file(command.design, project_root)
+    design_path = _resolve_bug_input(command.bug_url, project_root) if command.bug_url else _resolve_existing_file(command.design or "", project_root)
     prefabs = [_resolve_existing_file(item, project_root) for item in command.prefabs]
     for prefab in prefabs:
         _warn_if_not_prefab(prefab)
@@ -1167,6 +1169,34 @@ def _resolve_existing_file(input_path: str, project_root: str) -> str:
         if os.path.isfile(normalized):
             return normalized
     raise RuntimeError(f"找不到文件: {input_path}")
+
+
+def _resolve_bug_input(bug_url: str | None, project_root: str) -> str:
+    if not bug_url or not bug_url.strip():
+        raise RuntimeError("--bug 不能为空，请粘贴 bug 单链接或完整 bug 单内容")
+    from urllib.parse import urlparse
+
+    raw = bug_url.strip()
+    # 兼容从 Markdown/聊天窗口复制出的转义文本，例如 https\://host/task/RE-477。
+    match = re.search(r"https?:\\*//[^\s<>]+", raw, flags=re.IGNORECASE)
+    if not match:
+        raise RuntimeError("--bug 中未找到 http:// 或 https:// 链接")
+    link = re.sub(r"\\+([:.])", r"\1", match.group(0)).rstrip("\\.,;，。")
+    parsed = urlparse(link)
+    token = feature_token((Path(parsed.path).name or "bug")[:80]) or "bug"
+    target = Path(project_root) / ".bulings" / "bug-inputs" / f"{token}.md"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(
+        "# Bug 单输入\n\n"
+        f"来源链接：{link}\n\n"
+        "用户粘贴的原始 bug 单内容：\n"
+        f"{raw}\n\n"
+        "请使用 Agent 可用的网页/连接器能力读取该链接中的完整描述、复现步骤、期望结果、实际结果、环境和附件。\n"
+        "如果链接不可访问或描述不足以安全定位问题，必须把缺失信息写入 tasks.json 的 blockedReason，停在分析阶段并向用户提问；不要猜测或直接改代码。\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    return str(target)
 
 
 def _warn_if_not_prefab(file_path: str) -> None:
