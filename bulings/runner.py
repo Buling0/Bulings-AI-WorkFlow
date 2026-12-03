@@ -188,6 +188,24 @@ class RunState:
     flow_path: str = ""
 
 
+def run_bug_batch(project: str, bugs: list[str], prefabs: list[str], model: str | None, no_flow: bool) -> int:
+    """顺序执行，每条保留独立状态，失败不影响后续条目。"""
+    results: list[tuple[str, int, str]] = []
+    for index, bug in enumerate(bugs, 1):
+        print(f"\n[Bug {index}/{len(bugs)}] {bug}", flush=True)
+        try:
+            code = run_workflow(RunCommand(project=project, design=None, bug_url=bug, prefabs=prefabs,
+                                           name=None, overrides=RunOverrides(model=model, no_flow=no_flow)))
+            reason = "已完成" if code == 0 else "未完成，请查看上方日志及对应运行状态"
+        except Exception as error:
+            code, reason = 1, str(error)
+        results.append((bug, code, reason))
+    print("\n批量修复结果：")
+    for bug, code, reason in results:
+        print(f"- {'已完成' if code == 0 else '待处理'}：{bug}（{reason}）")
+    return 0 if all(code == 0 for _, code, _ in results) else 2
+
+
 def run_workflow(command: RunCommand) -> int:
     project_root = os.path.abspath(command.project)
     unity_error = _unity_check(project_root)

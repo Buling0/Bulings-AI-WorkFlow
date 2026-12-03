@@ -19,6 +19,7 @@ HELP_TEXT = """用法
   bulings split --project <Unity工程> --design <策划案> [--name <功能名>] [--output <路径>] [--model <模型>]
   bulings kb --project <Unity工程> --action <init|update|check> [--name <功能名>] [--model <模型>]
   bulings resume --project <Unity工程> --run <slug> [--confirm-flow | --no-flow]
+  bulings bug-commit --project <Unity工程> --run <slug> --file <修复文件> [--file <修复文件> ...]
   bulings status --project <Unity工程> [--json]
   bulings doctor --project <Unity工程>
   bulings audit --project <Unity工程> [--json]
@@ -70,7 +71,8 @@ class ParsedArgs:
     command: str | None = None
     project: str | None = None
     design: str | None = None
-    bug: str | None = None
+    bug: list[str] = field(default_factory=list)
+    files: list[str] = field(default_factory=list)
     prefabs: list[str] = field(default_factory=list)
     name: str | None = None
     dev_spec: str | None = None
@@ -144,6 +146,9 @@ def dispatch(argv: list[str]) -> int:
         return kb_command(args, project)
     if args.command == "resume":
         return resume_command(args, project)
+    if args.command == "bug-commit":
+        from bulings.bug_svn import commit_verified_bug
+        return commit_verified_bug(project, args.run, args.files)
     if args.command == "status":
         return status_command(args, project)
     if args.command == "doctor":
@@ -182,11 +187,14 @@ def run_command(args: ParsedArgs, project: str) -> int:
         return 1
     from bulings.runner import RunCommand, run_workflow
 
+    if args.bug:
+        from bulings.runner import run_bug_batch
+        return run_bug_batch(project, args.bug, args.prefabs, args.model, args.no_flow)
     return run_workflow(
         RunCommand(
             project=project,
             design=args.design,
-            bug_url=args.bug,
+            bug_url=None,
             prefabs=args.prefabs,
             name=args.name,
             overrides=RunOverrides(
@@ -282,7 +290,8 @@ def parse_args(argv: list[str]) -> ParsedArgs:
         command=namespace.command,
         project=namespace.project,
         design=namespace.design,
-        bug=namespace.bug,
+        bug=namespace.bug or [],
+        files=namespace.file or [],
         prefabs=prefabs,
         name=namespace.name,
         dev_spec=namespace.dev_spec,
@@ -316,12 +325,13 @@ def _build_parser() -> BulingsParser:
     parser.add_argument(
         "command",
         nargs="?",
-        choices=["init", "run", "design", "split", "kb", "resume", "status", "doctor", "audit"],
+        choices=["init", "run", "design", "split", "kb", "resume", "status", "doctor", "audit", "bug-commit"],
     )
     parser.add_argument("--help", "-h", action="store_true")
     parser.add_argument("--project")
     parser.add_argument("--design")
-    parser.add_argument("--bug", dest="bug")
+    parser.add_argument("--bug", dest="bug", action="append")
+    parser.add_argument("--file", action="append")
     parser.add_argument("--name")
     parser.add_argument("--dev-spec", dest="dev_spec")
     parser.add_argument("--feature-doc", dest="feature_doc")
