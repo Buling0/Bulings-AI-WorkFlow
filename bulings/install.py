@@ -49,6 +49,12 @@ def install_workflow(project_root: str | os.PathLike[str]) -> InstallResult:
         shutil.copytree(entry, destination)
 
     install_commands(root)
+    # Codex 从 .agents/skills 发现项目技能；只覆盖本工作流拥有的文件。
+    codex_source = skills_source / "buling-bug"
+    if codex_source.is_dir():
+        codex_dest = root / ".agents" / "skills" / "buling-bug"
+        codex_dest.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(codex_source / "SKILL.md", codex_dest / "SKILL.md")
 
     config_dest = workflow_file(root)
     config_written = False

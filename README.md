@@ -42,6 +42,10 @@ bulings init --project <Unity工程>
 
 ## 在 Cursor 里用
 
+### 在 Codex 里修复 bug
+
+在 Unity 工程运行 `bulings init --project <Unity工程>` 后，用 Codex 打开该工程，直接发送一个或多个 bug 单链接，并说明使用 `$buling-bug`。Codex 会逐条调查和修复，统一汇报待验证结果与需要确认的问题。用户明确验收某条修复通过后，Codex 才检查该条改动并以 bug 单链接为 SVN 提交信息。若改动与其他 bug 或已有修改混在同一文件，须先处理提交范围。读取受权限保护的 bug 单需要 Codex 已有相应访问能力；不可访问时会询问补充内容。Codex 对话执行不需要 Cursor API key；现有 `bulings run` 命令仍使用 Cursor SDK，不会自动切换到 Codex。安装或更新技能后如未被发现，请重启 Codex 会话。
+
 用 Cursor 打开这个 Unity 工程（先跑过一次 `bulings init`，`.cursor/skills/` 里有 Skill）。对话里输入 `/BulingAI`（同一条也在 `/buling-ai`）。一条消息里两种写法都可以，也可以混用：
 
 ```text
