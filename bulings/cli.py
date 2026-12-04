@@ -73,6 +73,7 @@ class ParsedArgs:
     design: str | None = None
     bug: list[str] = field(default_factory=list)
     files: list[str] = field(default_factory=list)
+    bug_title: str | None = None
     prefabs: list[str] = field(default_factory=list)
     name: str | None = None
     dev_spec: str | None = None
@@ -148,7 +149,7 @@ def dispatch(argv: list[str]) -> int:
         return resume_command(args, project)
     if args.command == "bug-commit":
         from bulings.bug_svn import commit_verified_bug
-        return commit_verified_bug(project, args.run, args.files)
+        return commit_verified_bug(project, args.run, args.files, args.bug_title)
     if args.command == "status":
         return status_command(args, project)
     if args.command == "doctor":
@@ -293,6 +294,7 @@ def parse_args(argv: list[str]) -> ParsedArgs:
         design=namespace.design,
         bug=namespace.bug or [],
         files=namespace.file or [],
+        bug_title=namespace.bug_title,
         prefabs=prefabs,
         name=namespace.name,
         dev_spec=namespace.dev_spec,
@@ -333,6 +335,7 @@ def _build_parser() -> BulingsParser:
     parser.add_argument("--design")
     parser.add_argument("--bug", dest="bug", action="append")
     parser.add_argument("--file", action="append")
+    parser.add_argument("--bug-title")
     parser.add_argument("--name")
     parser.add_argument("--dev-spec", dest="dev_spec")
     parser.add_argument("--feature-doc", dest="feature_doc")
