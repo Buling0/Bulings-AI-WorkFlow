@@ -51,6 +51,12 @@ def test_init_overwrites_skills_and_keeps_existing_workflow() -> None:
         assert "buling-ai/SKILL.md" in command_path.read_text(encoding="utf-8")
         assert entry_skill.is_file()
         assert "disable-model-invocation: true" in entry_skill.read_text(encoding="utf-8")
+        for name in ("buling-ai", "buling-indie", "buling-bug"):
+            cursor_skill = project / ".cursor" / "skills" / name / "SKILL.md"
+            codex_skill = project / ".agents" / "skills" / name / "SKILL.md"
+            assert codex_skill.read_bytes() == cursor_skill.read_bytes()
+        assert (project / ".cursor" / "commands" / "BulingBug.md").is_file()
+        assert (project / ".cursor" / "commands" / "BulingIndie.md").is_file()
 
 
 def test_init_rejects_a_directory_that_is_not_a_unity_project() -> None:

@@ -1,16 +1,16 @@
 ---
 name: buling-ai
 description: >-
-  用 /buling-ai 或 /BulingAI 按工作模式做功能。用户贴上策划案和预制体，或写出
-  --design、--prefab、--name 时使用。
+  在 Cursor 或 Codex 对话里按工作模式或独游模式开发 Unity 功能。用户提供策划案、
+  预制体、--design、--prefab 或 --name 时使用。
 disable-model-invocation: true
 ---
 
 # BulingAI
 
-在当前 Unity 工程里做功能。先读 `.cursor/skills/work-feature/SKILL.md` 并按它执行。`.bulings/workflow.yaml` 的 `mode` 为 `indie` 时改读 `.cursor/skills/indie-feature/SKILL.md`。不要另起 `bulings run`。当前对话就是执行者。
+当前 Cursor 或 Codex 对话就是执行者，不另起 `bulings run`。先读工程的 `AGENTS.md`（存在时）、`.bulings/workflow.yaml` 和项目约定；遵守工程规则及用户明确要求。工作模式读 `.cursor/skills/work-feature/SKILL.md`；`mode: indie` 时读 `.cursor/skills/indie-feature/SKILL.md`。如果独游模式输入是玩法灵感而非已定稿策划案，先按 `.cursor/skills/indie-design/SKILL.md` 迭代并定稿，再按独游功能 Skill 建框架和切片。需要的规则或输入不可用时说明，不要假装完成。
 
-当前目录没有 `Assets` 和 `ProjectSettings` 时停下来，请用户用 Cursor 打开 Unity 工程后再发这条指令。
+当前目录没有 `Assets` 和 `ProjectSettings` 时停下来，请用户在 Cursor 或 Codex 打开 Unity 工程后再发这条指令。
 
 ## 输入
 
@@ -34,7 +34,7 @@ disable-model-invocation: true
 - 预制体优先用工程里的 `.prefab`。只有 YAML、对不上已有文件时，不要写入 `Assets`，停下来问要改哪一个预制体。
 - 功能名用 `--name`。没有则用策划案文件名（不含扩展名）。贴入正文时用第一个一级标题；还没有就用 `未命名功能`，并在回复里写明这个名字。
 
-策划案和至少一个预制体都缺时停下来，说明缺什么。不要猜内容。
+工作模式缺策划案或必要预制体时说明缺什么；独游模式允许没有预制体。不要猜内容。
 
 ## 阶段
 

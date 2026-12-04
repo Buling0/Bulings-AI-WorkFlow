@@ -29,9 +29,17 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m bulings init --project "D:\你的Unity工程"
 ```
 
-安装后重新打开 Codex 会话，在 Unity 工程中发送 `$buling-bug` 和一个或多个 bug 单链接。Codex 对话不需要 `CURSOR_API_KEY`；需要访问小亮、Unity 或 SVN 时，仍需对应登录、服务和权限。
+安装后重新打开 Codex 或 Cursor 会话，在 Unity 工程中使用下面的入口。Codex 对话不需要 `CURSOR_API_KEY`；需要访问小亮、Unity 或 SVN 时，仍需对应登录、服务和权限。
 
-`init` 会更新工程内 `.cursor/skills/` 下同名 Skill 和 `.cursor/commands/` 下同名命令，并覆盖 `.agents/skills/buling-bug/SKILL.md`；可能合并写入 `.cursor/mcp.json`。已有 `.bulings/workflow.yaml` 和 MCP 同名服务会保留。目标工程有自定义同名文件时，先备份或交给 AI 检查，不要直接覆盖。
+| 工作流 | Codex 对话 | Cursor 对话 |
+| --- | --- | --- |
+| 批量修复 bug | `$buling-bug` + 单子链接 | `/BulingBug` + 单子链接 |
+| 工作模式功能开发 | `$buling-ai` + 策划案和预制体 | `/BulingAI` + 策划案和预制体 |
+| 独游模式策划与开发 | `$buling-indie` + 玩法灵感或策划案 | `/BulingIndie` + 玩法灵感或策划案 |
+
+工作和独游模式由工程 `.bulings/workflow.yaml` 的 `mode: work` 或 `mode: indie` 决定。独游入口要求 `mode: indie`。两端的对话直接执行 Skill；`bulings run`、`design` 等命令行 Agent 仍使用 Cursor SDK，不会使用 Codex 后端。安装时把共享规则放在 `.cursor/skills/`，Codex 入口从该目录读取规则；不要删除该目录。
+
+`init` 会更新工程内 `.cursor/skills/` 下同名 Skill 和 `.cursor/commands/` 下同名命令，并覆盖 `.agents/skills/` 下 `buling-ai`、`buling-indie`、`buling-bug` 的 `SKILL.md`；可能合并写入 `.cursor/mcp.json`。已有 `.bulings/workflow.yaml` 和 MCP 同名服务会保留。目标工程有自定义同名文件时，先备份或交给 AI 检查，不要直接覆盖。Codex 的 Unity MCP 需在 Codex 自己的配置中单独配置；`init` 写入的 Cursor MCP 配置不会自动配置 Codex。
 
 ## 准备命令行运行环境
 
