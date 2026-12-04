@@ -44,7 +44,7 @@ bulings init --project <Unity工程>
 
 ### 在 Codex 里修复 bug
 
-在 Unity 工程运行 `bulings init --project <Unity工程>` 后，用 Codex 打开该工程，直接发送一个或多个 bug 单链接，并说明使用 `$buling-bug`。Codex 会逐条调查和修复，统一汇报待验证结果与需要确认的问题。用户明确验收某条修复通过后，Codex 才检查该条改动并以 bug 单链接为 SVN 提交信息。若改动与其他 bug 或已有修改混在同一文件，须先处理提交范围。读取受权限保护的 bug 单需要 Codex 已有相应访问能力；不可访问时会询问补充内容。Codex 对话执行不需要 Cursor API key；现有 `bulings run` 命令仍使用 Cursor SDK，不会自动切换到 Codex。安装或更新技能后如未被发现，请重启 Codex 会话。
+在 Unity 工程运行 `bulings init --project <Unity工程>` 后，用 Codex 打开该工程，直接发送一个或多个 bug 单链接，并说明使用 `$buling-bug`。Codex 会逐条调查和修复，统一汇报待验证结果与需要确认的问题。用户明确验收修复通过后，每个 bug 单独提交一次 SVN，提交信息包含单号、标题和链接。若改动与其他 bug 或已有修改混在同一文件，须先处理提交范围。读取受权限保护的 bug 单需要 Codex 已有相应访问能力；不可访问时会询问补充内容。Codex 对话执行不需要 Cursor API key；现有 `bulings run` 命令仍使用 Cursor SDK，不会自动切换到 Codex。安装或更新技能后如未被发现，请重启 Codex 会话。
 
 静态分析不足时，Codex 可以添加以 bug 编号标记的临时日志（例如 `[RE-429]`），在 Unity 中复现并检查客户端接收和处理的数据。无法自行复现时会说明需要的操作和日志；诊断结束后清理临时代码，后端数据疑似异常时提供证据并提请确认。
 
@@ -262,4 +262,4 @@ project:
 
 不调用 Unity 批处理编译（编辑器内的 MCP 刷新不受此限），也不自动创建 git commit。
 
-Bug 修复完成并由用户验证成功后，可执行 `bulings bug-commit --project <Unity工程> --run <slug> --file <修复文件>` 提交 SVN；多个文件重复使用 `--file`。执行该命令即表示用户确认验证通过，提交信息为 bug 单链接。请逐个核对提交文件：命令不会自动区分同一文件中其他未提交改动。被删除的文件或尚未加入 SVN 的新文件需要先用 SVN 客户端处理。
+Bug 修复完成并由用户验证成功后，可对每个 bug 分别执行 `bulings bug-commit --project <Unity工程> --run <slug> --file <修复文件>` 提交 SVN；多个文件重复使用 `--file`。执行该命令即表示用户确认验证通过，提交信息使用原先粘贴的单号、标题和链接；如果只提供了链接，则只使用链接。请逐个核对提交文件：命令不会自动区分同一文件中其他未提交改动。被删除的文件或尚未加入 SVN 的新文件需要先用 SVN 客户端处理。
