@@ -10,6 +10,8 @@ disable-model-invocation: true
 
 当前 Cursor 或 Codex 对话就是执行者，不另起 `bulings run`。先读工程的 `AGENTS.md`（存在时）、`.bulings/workflow.yaml` 和项目约定；遵守工程规则及用户明确要求。工作模式读 `.cursor/skills/work-feature/SKILL.md`；`mode: indie` 时读 `.cursor/skills/indie-feature/SKILL.md`。如果独游模式输入是玩法灵感而非已定稿策划案，先按 `.cursor/skills/indie-design/SKILL.md` 迭代并定稿，再按独游功能 Skill 建框架和切片。需要的规则或输入不可用时说明，不要假装完成。
 
+执行前读取并遵守 `.cursor/skills/buling-privacy/SKILL.md`；适用于 Cursor 和 Codex、所有阶段及生成的文档。
+
 当前目录没有 `Assets` 和 `ProjectSettings` 时停下来，请用户在 Cursor 或 Codex 打开 Unity 工程后再发这条指令。
 
 ## 输入

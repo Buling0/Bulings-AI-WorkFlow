@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from bulings.privacy import redact_sensitive
 
 from cursor_sdk import Agent, AgentOptions, CursorAgentError, LocalAgentOptions
 
@@ -192,7 +193,7 @@ def run_bug_batch(project: str, bugs: list[str], prefabs: list[str], model: str 
     """顺序执行，每条保留独立状态，失败不影响后续条目。"""
     results: list[tuple[str, int, str]] = []
     for index, bug in enumerate(bugs, 1):
-        print(f"\n[Bug {index}/{len(bugs)}] {bug}", flush=True)
+        print(f"\n[Bug {index}/{len(bugs)}]", flush=True)
         try:
             code = run_workflow(RunCommand(project=project, design=None, bug_url=bug, prefabs=prefabs,
                                            name=None, overrides=RunOverrides(model=model, no_flow=no_flow)))
@@ -202,7 +203,7 @@ def run_bug_batch(project: str, bugs: list[str], prefabs: list[str], model: str 
         results.append((bug, code, reason))
     print("\n批量修复结果：")
     for bug, code, reason in results:
-        print(f"- {'已完成' if code == 0 else '待处理'}：{bug}（{reason}）")
+        print(f"- {'已完成' if code == 0 else '待处理'}：{redact_sensitive(bug)}（{redact_sensitive(reason)}）")
     return 0 if all(code == 0 for _, code, _ in results) else 2
 
 
@@ -1201,6 +1202,8 @@ def _resolve_bug_input(bug_url: str | None, project_root: str) -> str:
         raise RuntimeError("--bug 中未找到 http:// 或 https:// 链接")
     link = re.sub(r"\\+([:.])", r"\1", match.group(0)).rstrip("\\.,;，。")
     parsed = urlparse(link)
+    if parsed.username or parsed.password or parsed.query or parsed.fragment:
+        raise RuntimeError("bug 链接不能包含登录信息、查询参数或片段，请提供不含敏感参数的单子链接")
     token = feature_token((Path(parsed.path).name or "bug")[:80]) or "bug"
     target = Path(project_root) / ".bulings" / "bug-inputs" / f"{token}.md"
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -1208,7 +1211,7 @@ def _resolve_bug_input(bug_url: str | None, project_root: str) -> str:
         "# Bug 单输入\n\n"
         f"来源链接：{link}\n\n"
         "用户粘贴的原始 bug 单内容：\n"
-        f"{raw}\n\n"
+        f"{redact_sensitive(raw)}\n\n"
         "请使用 Agent 可用的网页/连接器能力读取该链接中的完整描述、复现步骤、期望结果、实际结果、环境和附件。\n"
         "如果链接不可访问或描述不足以安全定位问题，必须把缺失信息写入 tasks.json 的 blockedReason，停在分析阶段并向用户提问；不要猜测或直接改代码。\n",
         encoding="utf-8",

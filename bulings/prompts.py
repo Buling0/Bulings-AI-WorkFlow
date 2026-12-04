@@ -83,6 +83,7 @@ def analyze_prompt(context: PromptContext) -> str:
     return "\n".join(
         [
             "先阅读 .cursor/skills/work-feature/SKILL.md，并只执行其中的「分析」阶段。",
+            "先读取并遵守 .cursor/skills/buling-privacy/SKILL.md 的敏感信息处理规则。",
             "不要写玩法代码，不要实现任务，不要写功能说明。",
             "",
             f"功能名：{context.feature}",
