@@ -2,13 +2,40 @@
 
 个人 Unity 开发工作流。工作模式：读策划案和预制体，整理成可逐项完成的任务，再写代码。独游模式面向小规模游戏：第一次先立框架，再按纵向切片做功能，每个切片都要挂在框架的扩展点上。开发说明和完成后的功能说明都可以单独开关、单独指定路径。
 
-两条入口用同一份 Skill。装进 Unity 工程后，可以在 Cursor 对话里做，也可以用命令行在本机拉起 Agent。
+装进 Unity 工程后，可以在 Codex 或 Cursor 对话里使用；也可以用命令行在本机拉起 Cursor Agent。
 
 完整的上手流程见 [使用指南](docs/使用指南.md)。
 
-## 准备
+## 部署：推荐交给 AI
 
-需要 Python 3.10 或更高版本，以及环境变量 `CURSOR_API_KEY`（Cursor Dashboard → Integrations 里的用户 API key）。命令行使用 Cursor Python SDK，只在本机运行，工作目录是 Unity 工程，并且只加载该工程里的项目配置。
+用 Codex 打开本仓库，把下面的话发给 AI，将路径换成你的 Unity 工程路径：
+
+```text
+请把当前 Bulings AI WorkFlow 部署到 Unity 工程「D:\你的Unity工程」。
+先检查工程的 AGENTS.md、现有 Skill 和工作区改动，再按工程规则安装；
+保留现有配置和无关文件。安装后核对 Codex 的 buling-bug Skill，
+告诉我如何在新会话中使用，以及哪些功能尚未接通。
+```
+
+AI 会检查工程约定并选择合适的安装方式。目标工程在当前可写目录之外时，可能需要授权；工程自己的安装或修改确认要求也仍然适用。不要把 API key、密码或小亮 token 发到对话中。
+
+## 极简部署：手动执行
+
+以下以 Windows PowerShell 为例。需要 Python 3.10+，目标目录必须包含 `Assets` 和 `ProjectSettings`；在**本工作流仓库根目录**执行：
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e .
+.\.venv\Scripts\python.exe -m bulings init --project "D:\你的Unity工程"
+```
+
+安装后重新打开 Codex 会话，在 Unity 工程中发送 `$buling-bug` 和一个或多个 bug 单链接。Codex 对话不需要 `CURSOR_API_KEY`；需要访问小亮、Unity 或 SVN 时，仍需对应登录、服务和权限。
+
+`init` 会更新工程内 `.cursor/skills/` 下同名 Skill 和 `.cursor/commands/` 下同名命令，并覆盖 `.agents/skills/buling-bug/SKILL.md`；可能合并写入 `.cursor/mcp.json`。已有 `.bulings/workflow.yaml` 和 MCP 同名服务会保留。目标工程有自定义同名文件时，先备份或交给 AI 检查，不要直接覆盖。
+
+## 准备命令行运行环境
+
+使用 `bulings run` 等 Cursor Agent 命令时，需要环境变量 `CURSOR_API_KEY`（Cursor Dashboard → Integrations 里的用户 API key）。命令行使用 Cursor Python SDK，只在本机运行，工作目录是 Unity 工程，并且只加载该工程里的项目配置。安装和 Codex 对话不需要此密钥。
 
 在仓库根目录：
 
@@ -38,19 +65,19 @@ $env:CURSOR_API_KEY = "cursor_..."
 bulings init --project <Unity工程>
 ```
 
-这会把 Skill 复制到 `<工程>/.cursor/skills/`。如果还没有 `<工程>/.bulings/workflow.yaml`，会写入一份示例。再次执行会更新 Skill，不会覆盖已经存在的配置。
+这会安装 Cursor Skill 和 Codex 的 `$buling-bug` Skill。如果还没有 `<工程>/.bulings/workflow.yaml`，会写入一份示例。再次执行的覆盖范围见上面的部署说明。
 
-## 在 Cursor 里用
-
-### 在 Codex 里修复 bug
+## 在 Codex 里修复 bug
 
 在 Unity 工程运行 `bulings init --project <Unity工程>` 后，用 Codex 打开该工程，直接发送一个或多个 bug 单链接，并说明使用 `$buling-bug`。Codex 会逐条调查和修复，统一汇报待验证结果与需要确认的问题。用户明确验收修复通过后，每个 bug 单独提交一次 SVN，提交信息包含单号、标题和链接。若改动与其他 bug 或已有修改混在同一文件，须先处理提交范围。读取受权限保护的 bug 单需要 Codex 已有相应访问能力；不可访问时会询问补充内容。Codex 对话执行不需要 Cursor API key；现有 `bulings run` 命令仍使用 Cursor SDK，不会自动切换到 Codex。安装或更新技能后如未被发现，请重启 Codex 会话。
 
 静态分析不足时，Codex 可以添加以 bug 编号标记的临时日志（例如 `[RE-429]`），在 Unity 中复现并检查客户端接收和处理的数据。无法自行复现时会说明需要的操作和日志；诊断结束后清理临时代码，后端数据疑似异常时提供证据并提请确认。
 
-用户验收且 SVN 提交成功后，Codex 会尝试通过可用的小亮连接或已登录界面，将对应单子更新为「开发完成待测试」，并回读确认。无法访问或没有权限时会单独报告，SVN 提交结果不会因此被撤销。独立的 `bulings bug-commit` 命令目前只提交 SVN，不会更新小亮状态。
+用户验收且 SVN 提交成功后，工作流计划通过小亮 API 将单子更新为「开发完成待测试」并回读确认，**但自动更新尚未接通**：目前缺少已确认的接口请求参数和状态查询方式。无法确认时会报告待处理，不会猜测参数或声称更新成功。独立的 `bulings bug-commit` 命令只提交 SVN，不会更新小亮状态。
 
 每条 bug 验收并完成 SVN 提交后，Codex 还会检查已启用的知识库，按实际代码更新受影响页面，并将该 bug 的知识库改动单独提交到 Git。无需更新时不创建空提交；无法安全分离其他改动或找不到可用 Git 仓库时会保留现场并报告。独立的 `bulings bug-commit` 命令不会执行知识库更新或 Git 提交。
+
+## 在 Cursor 里用
 
 用 Cursor 打开这个 Unity 工程（先跑过一次 `bulings init`，`.cursor/skills/` 里有 Skill）。对话里输入 `/BulingAI`（同一条也在 `/buling-ai`）。一条消息里两种写法都可以，也可以混用：
 
