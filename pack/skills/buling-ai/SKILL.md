@@ -12,6 +12,8 @@ disable-model-invocation: true
 
 执行前读取并遵守 `.cursor/skills/buling-privacy/SKILL.md`；适用于 Cursor 和 Codex、所有阶段及生成的文档。
 
+需求明确、范围小、可回退且不会覆盖用户已有改动的低风险修改，直接实施并做适当验证，无需事先征求确认。仅在需求歧义会影响结果、存在无法安全处理的已有改动、超出授权范围或工具要求审批时停下说明。工作模式流程图门禁和独游策划定稿等已有阶段确认仍按用户及工程的明确要求执行。
+
 当前目录没有 `Assets` 和 `ProjectSettings` 时停下来，请用户在 Cursor 或 Codex 打开 Unity 工程后再发这条指令。
 
 ## 输入

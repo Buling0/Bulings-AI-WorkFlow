@@ -20,6 +20,8 @@ HELP_TEXT = """用法
   bulings kb --project <Unity工程> --action <init|update|check> [--name <功能名>] [--model <模型>]
   bulings resume --project <Unity工程> --run <slug> [--confirm-flow | --no-flow]
   bulings bug-commit --project <Unity工程> --run <slug> --file <修复文件> [--file <修复文件> ...]
+  bulings bug-status --project <Unity工程> --mark <单号>
+  bulings bug-attachments --project <Unity工程> --mark <单号>
   bulings status --project <Unity工程> [--json]
   bulings doctor --project <Unity工程>
   bulings audit --project <Unity工程> [--json]
@@ -74,6 +76,7 @@ class ParsedArgs:
     bug: list[str] = field(default_factory=list)
     files: list[str] = field(default_factory=list)
     bug_title: str | None = None
+    mark: str | None = None
     prefabs: list[str] = field(default_factory=list)
     name: str | None = None
     dev_spec: str | None = None
@@ -150,6 +153,43 @@ def dispatch(argv: list[str]) -> int:
     if args.command == "bug-commit":
         from bulings.bug_svn import commit_verified_bug
         return commit_verified_bug(project, args.run, args.files, args.bug_title)
+    if args.command == "bug-status":
+        from bulings.xiaoliang import XiaoliangError, update_from_session
+        try:
+            print(update_from_session(project, args.mark or ""))
+            return 0
+        except XiaoliangError as error:
+            print(str(error), file=sys.stderr)
+            return 1
+    if args.command == "bug-attachments":
+        from bulings.xiaoliang import XiaoliangError, download_attachment, list_attachments
+        from pathlib import Path
+        import tempfile
+        try:
+            files = list_attachments(project, args.mark or "")
+            if not files:
+                print("工单没有附件。")
+                return 0
+            folder = Path(tempfile.mkdtemp(prefix="bulings-attachments-"))
+            failed = False
+            for index, item in enumerate(files, 1):
+                if not isinstance(item, dict):
+                    print(f"附件 {index} 数据无效", file=sys.stderr)
+                    failed = True
+                    continue
+                suffix = Path(str(item.get("name", ""))).suffix.lower()
+                suffix = suffix if re.fullmatch(r"\.[a-z0-9]{1,8}", suffix) else ".bin"
+                try:
+                    target = download_attachment(item, folder / f"attachment-{index}{suffix}")
+                    print(f"附件 {index}: {target}")
+                except XiaoliangError as error:
+                    print(f"附件 {index}: {error}", file=sys.stderr)
+                    failed = True
+            print("附件保存在临时目录，可能含敏感信息；使用后按项目规则清理。")
+            return 2 if failed else 0
+        except XiaoliangError as error:
+            print(str(error), file=sys.stderr)
+            return 1
     if args.command == "status":
         return status_command(args, project)
     if args.command == "doctor":
@@ -295,6 +335,7 @@ def parse_args(argv: list[str]) -> ParsedArgs:
         bug=namespace.bug or [],
         files=namespace.file or [],
         bug_title=namespace.bug_title,
+        mark=namespace.mark,
         prefabs=prefabs,
         name=namespace.name,
         dev_spec=namespace.dev_spec,
@@ -328,7 +369,7 @@ def _build_parser() -> BulingsParser:
     parser.add_argument(
         "command",
         nargs="?",
-        choices=["init", "run", "design", "split", "kb", "resume", "status", "doctor", "audit", "bug-commit"],
+        choices=["init", "run", "design", "split", "kb", "resume", "status", "doctor", "audit", "bug-commit", "bug-status", "bug-attachments"],
     )
     parser.add_argument("--help", "-h", action="store_true")
     parser.add_argument("--project")
@@ -336,6 +377,7 @@ def _build_parser() -> BulingsParser:
     parser.add_argument("--bug", dest="bug", action="append")
     parser.add_argument("--file", action="append")
     parser.add_argument("--bug-title")
+    parser.add_argument("--mark")
     parser.add_argument("--name")
     parser.add_argument("--dev-spec", dest="dev_spec")
     parser.add_argument("--feature-doc", dest="feature_doc")

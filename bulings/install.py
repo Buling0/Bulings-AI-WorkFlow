@@ -49,6 +49,8 @@ def install_workflow(project_root: str | os.PathLike[str]) -> InstallResult:
         shutil.copytree(entry, destination)
 
     install_commands(root)
+    # 本地辅助工具只依赖 Python 标准库，可不经全局安装运行。
+    shutil.copyfile(Path(__file__).with_name("xiaoliang.py"), skills_dest / "buling-bug" / "xiaoliang.py")
     # Codex 入口引用已安装的共享规则，不替换其他项目技能目录。
     for name in ("buling-ai", "buling-bug", "buling-indie"):
         codex_source = skills_source / name

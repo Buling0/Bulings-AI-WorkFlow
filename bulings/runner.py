@@ -195,8 +195,9 @@ def run_bug_batch(project: str, bugs: list[str], prefabs: list[str], model: str 
     for index, bug in enumerate(bugs, 1):
         print(f"\n[Bug {index}/{len(bugs)}]", flush=True)
         try:
+            # 缺陷修复默认连续执行，不要求逐项确认功能流程图。
             code = run_workflow(RunCommand(project=project, design=None, bug_url=bug, prefabs=prefabs,
-                                           name=None, overrides=RunOverrides(model=model, no_flow=no_flow)))
+                                           name=None, overrides=RunOverrides(model=model, no_flow=True)))
             reason = "已完成" if code == 0 else "未完成，请查看上方日志及对应运行状态"
         except Exception as error:
             code, reason = 1, str(error)
@@ -214,7 +215,7 @@ def run_workflow(command: RunCommand) -> int:
         return unity_error
 
     config = load_workflow_config(project_root)
-    if requires_prefab(config.mode) and not command.prefabs:
+    if requires_prefab(config.mode) and not command.prefabs and not command.bug_url:
         print("工作模式至少提供一个 --prefab <预制体>（独游模式可以不给）。", file=sys.stderr)
         return 1
 
@@ -1196,7 +1197,7 @@ def _resolve_bug_input(bug_url: str | None, project_root: str) -> str:
     from urllib.parse import urlparse
 
     raw = bug_url.strip()
-    # 兼容从 Markdown/聊天窗口复制出的转义文本，例如 https\://host/task/RE-477。
+    # 兼容从 Markdown/聊天窗口复制出的转义文本，例如 https\://host/task/BUG-123。
     match = re.search(r"https?:\\*//[^\s<>]+", raw, flags=re.IGNORECASE)
     if not match:
         raise RuntimeError("--bug 中未找到 http:// 或 https:// 链接")
