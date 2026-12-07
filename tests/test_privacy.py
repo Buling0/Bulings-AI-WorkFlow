@@ -11,5 +11,5 @@ def test_redacts_common_personal_and_secret_values():
 
 
 def test_keeps_bug_identity():
-    value = "RE-477\n【BUG】挑战未跳转\nhttps://www.zhugeliang.work/task/RE-477"
+    value = "BUG-123\n【BUG】示例页面未跳转\nhttps://tracker.example.com/task/BUG-123"
     assert redact_sensitive(value) == value
