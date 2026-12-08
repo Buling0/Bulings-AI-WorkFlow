@@ -1,0 +1,80 @@
+"""Install the editor skills and start the project's existing Xiaoliang login."""
+
+from __future__ import annotations
+
+import argparse
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+from bulings.install import install_workflow
+
+
+def configure_xiaoliang(project: Path, *, login: bool) -> bool:
+    skill = project / ".agents" / "skills" / "xiaoliang-pm"
+    script = skill / "scripts" / "login.mjs"
+    if not script.is_file():
+        print("小亮待接入：请从团队渠道安装项目的小亮 Skill（缺少 scripts/login.mjs），再运行配置。")
+        return False
+    if not (skill / "scripts" / "detail.mjs").is_file():
+        print("未检测到小亮详情脚本。读取工单详情需使用已授权的连接器或补齐项目脚本。")
+
+    node = shutil.which("node")
+    if node is None:
+        print("小亮待接入：未找到 Node.js。安装 Node.js 后，请重新运行配置。")
+        return False
+
+    session = skill / ".session" / "token.txt"
+    previous_session = session.stat() if session.is_file() else None
+    if previous_session and previous_session.st_size and not login:
+        print("检测到已有小亮会话文件，已跳过扫码。会话失效时用 --login 重新登录。")
+        return True
+
+    print("请按小亮登录脚本提示，用小闪扫码。", flush=True)
+    result = subprocess.run([node, str(script)], cwd=project, check=False)
+    current_session = session.stat() if session.is_file() else None
+    if (
+        result.returncode
+        or not current_session
+        or not current_session.st_size
+        or (previous_session and current_session.st_mtime_ns == previous_session.st_mtime_ns)
+    ):
+        print("小亮登录未完成。修正登录脚本提示的问题后，可用 --login 重试。")
+        return False
+    print("小亮登录脚本已完成，项目会话文件已生成。")
+    return True
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="安装 Bulings 对话 Skill 并接入项目的小亮登录")
+    parser.add_argument("--project", type=Path, required=True)
+    options = parser.add_mutually_exclusive_group()
+    options.add_argument("--login", action="store_true")
+    options.add_argument("--skip-xiaoliang", action="store_true")
+    args = parser.parse_args(argv)
+
+    project = args.project.resolve()
+    try:
+        install_workflow(project, preserve_skills=True)
+    except ValueError:
+        print("安装未完成：请检查项目 .bulings/workflow.yaml 的格式。", file=sys.stderr)
+        return 1
+    except (OSError, RuntimeError) as error:
+        print(f"安装未完成：{error}", file=sys.stderr)
+        return 1
+
+    print("基础 Skill 已安装。请用 Codex 或 Cursor 重新打开 Unity 工程。")
+    print("Codex：$buling-ai、$buling-indie、$buling-bug；Cursor：/BulingAI、/BulingIndie、/BulingBug。")
+    print("编辑器操作需接通 Unity MCP；SVN 提交需目标工作副本和提交权限。")
+    if args.skip_xiaoliang:
+        return 0
+    try:
+        return 0 if configure_xiaoliang(project, login=args.login) else 2
+    except (OSError, KeyboardInterrupt):
+        print("小亮登录未完成。基础 Skill 可以使用，可用 --login 重试。", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

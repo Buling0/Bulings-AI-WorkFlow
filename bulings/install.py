@@ -8,6 +8,8 @@ from pathlib import Path
 
 from bulings.config import UnityMcpConfig, load_workflow_config, workflow_file
 
+CODEX_SKILLS = ("buling-ai", "buling-bug", "buling-indie")
+
 
 @dataclass(frozen=True)
 class InstallResult:
@@ -30,13 +32,70 @@ def is_unity_project(project_root: str | os.PathLike[str]) -> bool:
     return (root / "Assets").is_dir() and (root / "ProjectSettings").is_dir()
 
 
-def install_workflow(project_root: str | os.PathLike[str]) -> InstallResult:
+def install_workflow(
+    project_root: str | os.PathLike[str], *, preserve_skills: bool = False
+) -> InstallResult:
     root = Path(project_root)
     if not is_unity_project(root):
         raise RuntimeError(f"不是 Unity 工程（需要 Assets 和 ProjectSettings 目录）: {root}")
 
-    skills_source = package_root() / "pack" / "skills"
+    pack = package_root() / "pack"
+    skills_source = pack / "skills"
     skills_dest = root / ".cursor" / "skills"
+    config_dest = workflow_file(root)
+    if preserve_skills:
+        # 在写文件前检查已有配置和同名文件，保留工程自己添加的内容。
+        load_workflow_config(root)
+        copy_missing_project_files(root, pack)
+    else:
+        replace_project_skills(root, skills_source, skills_dest)
+
+    config_written = not config_dest.exists()
+    if config_written:
+        config_dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(pack / "profiles" / "workflow.example.yaml", config_dest)
+
+    mcp_written = install_unity_mcp(root, load_workflow_config(root).unity_mcp)
+    return InstallResult(config_written=config_written, mcp_written=mcp_written)
+
+
+def copy_missing_project_files(root: Path, pack: Path) -> None:
+    skills = pack / "skills"
+    files = {
+        root / ".cursor" / "skills" / source.relative_to(skills): source
+        for source in skills.rglob("*")
+        if source.is_file() and "__pycache__" not in source.parts
+    }
+    files.update({
+        root / ".cursor" / "commands" / source.name: source
+        for source in (pack / "commands").iterdir()
+        if source.is_file() and source.suffix.lower() == ".md"
+    })
+    for name in CODEX_SKILLS:
+        files[root / ".agents" / "skills" / name / "SKILL.md"] = skills / name / "SKILL.md"
+    files[root / ".cursor" / "skills" / "buling-bug" / "xiaoliang.py"] = Path(__file__).with_name("xiaoliang.py")
+
+    conflicts = []
+    for target, source in files.items():
+        parents = target.relative_to(root).parents
+        blocked = any(
+            (root / parent).is_symlink() or ((root / parent).exists() and not (root / parent).is_dir())
+            for parent in parents if parent != Path(".")
+        )
+        if blocked or target.is_symlink() or target.exists() and (
+            not target.is_file() or target.read_bytes() != source.read_bytes()
+        ):
+            conflicts.append(target.relative_to(root).as_posix())
+    if conflicts:
+        raise RuntimeError("发现同名文件且内容不同，请核对后再更新：\n" + "\n".join(sorted(conflicts)))
+
+    for target, source in files.items():
+        if not target.exists():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, target)
+
+
+def replace_project_skills(root: Path, skills_source: Path, skills_dest: Path) -> None:
     skills_dest.mkdir(parents=True, exist_ok=True)
     for entry in skills_source.iterdir():
         if not entry.is_dir():
@@ -52,22 +111,11 @@ def install_workflow(project_root: str | os.PathLike[str]) -> InstallResult:
     # 本地辅助工具只依赖 Python 标准库，可不经全局安装运行。
     shutil.copyfile(Path(__file__).with_name("xiaoliang.py"), skills_dest / "buling-bug" / "xiaoliang.py")
     # Codex 入口引用已安装的共享规则，不替换其他项目技能目录。
-    for name in ("buling-ai", "buling-bug", "buling-indie"):
+    for name in CODEX_SKILLS:
         codex_source = skills_source / name
         codex_dest = root / ".agents" / "skills" / name
         codex_dest.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(codex_source / "SKILL.md", codex_dest / "SKILL.md")
-
-    config_dest = workflow_file(root)
-    config_written = False
-    if not config_dest.exists():
-        config_dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(package_root() / "pack" / "profiles" / "workflow.example.yaml", config_dest)
-        config_written = True
-
-    mcp_written = install_unity_mcp(root, load_workflow_config(root).unity_mcp)
-    return InstallResult(config_written=config_written, mcp_written=mcp_written)
-
 
 def install_commands(root: Path) -> None:
     """把快捷指令复制到 <工程>/.cursor/commands/，重复执行时覆盖同名文件。"""

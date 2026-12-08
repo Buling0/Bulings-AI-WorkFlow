@@ -6,14 +6,28 @@
 
 完整的上手流程见 [使用指南](docs/使用指南.md)。
 
-## 部署：推荐交给 AI
+## Windows 一键配置
+
+双击本仓库里的 `setup.cmd`，按提示输入 Unity 工程路径。也可以从 PowerShell 直接给出路径：
+
+```powershell
+.\setup.cmd "D:\你的 Unity 工程"
+```
+
+电脑需要已有 Python 3.10+ 和 Codex 或 Cursor。脚本会创建或复用仓库的 `.venv`、按需安装 PyYAML、安装对话 Skill 并生成缺失的项目配置。重新打开 Unity 工程的会话后，Codex 可用 `$buling-ai`、`$buling-indie`、`$buling-bug`，Cursor 可用对应的斜杠命令。运行基于 Cursor SDK 的命令行 Agent 时，再按后文安装完整依赖和设置 API Key。
+
+目标工程已有团队提供的小亮 Skill（`.agents/skills/xiaoliang-pm/scripts/login.mjs`）且电脑有 Node.js 时，脚本会启动扫码登录。已有项目会话文件时会跳过扫码，可用 `.\setup.cmd "工程路径" --login` 重跑登录。首次接入时，小亮 Skill 若未随工程提供，先从团队渠道获取并装进工程。工程中已有的小亮会话只供本机使用，请勿复制或提交 `.session/`。只需要基础 Skill 时，在命令末尾加 `--skip-xiaoliang`。
+
+一键配置会保留已有工作流配置及同名 MCP 服务。遇到内容不同的同名 Skill 或命令时，会列出冲突供核对。退出码 `0` 表示完成，`1` 表示基础安装失败，`2` 表示基础 Skill 已装好、小亮仍待接入。Unity 编辑器操作仍需要安装并启动 Unity MCP，Codex 需单独连接。SVN 提交仍需要本机 SVN 客户端、工程工作副本和账号权限。
+
+## 部署：交给 AI
 
 用 Codex 打开本仓库，把下面的话发给 AI，将路径换成你的 Unity 工程路径：
 
 ```text
 请把当前 Bulings AI WorkFlow 部署到 Unity 工程「D:\你的Unity工程」。
-先检查工程的 AGENTS.md、现有 Skill 和工作区改动，再按工程规则安装；
-保留现有配置和无关文件。安装后核对 Codex 的 buling-bug Skill，
+先检查工程的 AGENTS.md、现有 Skill 和工作区改动，再按工程规则运行一键配置；
+保留现有配置和无关文件。需要登录小亮时，把扫码步骤交给我。安装后核对 Codex 的 buling-bug Skill，
 告诉我如何在新会话中使用，以及哪些功能尚未接通。
 ```
 
@@ -35,7 +49,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m bulings init --project "D:\你的Unity工程"
 ```
 
-安装后重新打开 Codex 或 Cursor 会话，在 Unity 工程中使用下面的入口。Codex 对话不需要 `CURSOR_API_KEY`；需要访问小亮、Unity 或 SVN 时，仍需对应登录、服务和权限。
+安装后重新打开 Codex 或 Cursor 会话，在 Unity 工程中使用下面的入口。对话不需要 `CURSOR_API_KEY`；需要访问小亮、Unity 或 SVN 时，仍需对应登录、服务和权限。
 
 | 工作流 | Codex 对话 | Cursor 对话 |
 | --- | --- | --- |
