@@ -5,6 +5,7 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -52,8 +53,11 @@ def commit_verified_bug(project: str, slug: str | None, files: list[str], title:
             if not target.is_file():
                 raise ValueError(f"提交目标必须是存在的文件：{name}")
             targets.append(str(target))
-        result = subprocess.run(["svn", "commit", "--depth", "empty", "-m", message, "--", *targets], cwd=root)
-        return result.returncode
+        with tempfile.TemporaryDirectory(prefix="bulings-svn-message-") as directory:
+            message_file = Path(directory) / "message.txt"
+            message_file.write_text(message, encoding="utf-8", newline="\n")
+            result = subprocess.run(["svn", "commit", "--depth", "empty", "--encoding", "UTF-8", "--file", str(message_file), "--", *targets], cwd=root)
+            return result.returncode
     except (OSError, ValueError, json.JSONDecodeError) as error:
         print(f"SVN 提交失败：{error}", file=sys.stderr)
         return 1
