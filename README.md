@@ -107,7 +107,7 @@ bulings init --project <Unity工程>
 
 在 Unity 工程运行 `bulings init --project <Unity工程>` 后，在 Cursor 输入 `/BulingBug`，或在 Codex 使用 `$buling-bug`。也可以直接说「开始修 Bug」。工作流查询小亮中当前身份经办且状态为「待办」或「重新打开」的缺陷，列出单号、标题、状态和链接。回复「全部」「1、3」或具体单号即可开始修选中的工单，也可以回复「暂不修」。发命令时直接附上单号或链接，可按指定工单启动批量修复。
 
-默认使用工程内的小亮扫码登录账号。需要使用指定经办人时，在目标 Unity 工程的 `.bulings/xiaoliang.json` 填写该用户在小亮里的数字 ID，例如 `{"assigneeId": "12345"}`。该设置仅影响查询范围，工单可见性仍由登录账号权限决定。排查查询时可使用 `bulings bug-list --project <Unity工程>`，也可加 `--assignee-id <小亮用户ID>` 临时指定经办人。会话过期时通过工程已有的小亮登录脚本重新扫码。
+在每个 Unity 工程的 `.bulings/xiaoliang.json` 中设置对应的小亮项目数字 ID，例如 `{"projectId": "123"}`。可以从本项目已有工单的接口详情字段 `project_id.id` 获取该 ID。工作流只列出该项目的工单，缺少项目 ID 时会提示补充配置。默认使用工程内的小亮扫码登录账号，需要指定经办人时可在同一文件中加上 `"assigneeId": "12345"`。工单可见性由登录账号权限决定。可运行 `bulings bug-list --project <Unity工程>` 验证配置，并用 `--assignee-id <小亮用户ID>` 临时指定经办人。会话过期时通过工程已有的小亮登录脚本重新扫码。
 
 对话会逐条调查和修复，统一汇报待验证结果与需要确认的问题。用户明确验收修复通过后，每个 bug 单独提交一次 SVN，提交信息包含单号、标题和链接。若改动与其他 bug 或已有修改混在同一文件，须先处理提交范围。Codex 对话执行无需 Cursor API key，`bulings run` 使用 Cursor SDK。安装或更新技能后如未被发现，请重启会话。
 

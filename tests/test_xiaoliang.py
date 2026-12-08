@@ -16,11 +16,13 @@ def xiaoliang_project(tmp_path):
     session.mkdir(parents=True)
     (session / "token.txt").write_text("test-token", encoding="utf-8")
     (session / "user.json").write_text('{"id": 42}', encoding="utf-8")
-    (tmp_path / ".bulings").mkdir()
+    config = tmp_path / ".bulings" / "xiaoliang.json"
+    config.parent.mkdir()
+    config.write_text('{"projectId": "7"}', encoding="utf-8")
     return tmp_path
 
 
-def task(number, *, owner=42, status="待办", kind="缺陷"):
+def task(number, *, owner=42, status="待办", kind="缺陷", project_id=7):
     return {
         "id": number,
         "mark": f"BUG-{number}",
@@ -28,19 +30,20 @@ def task(number, *, owner=42, status="待办", kind="缺陷"):
         "column_id": {"title": status},
         "type_id": {"name": kind},
         "owner_id": {"id": owner},
-        "project_id": {"name": "示例项目"},
+        "project_id": {"id": project_id, "name": "示例项目"},
         "description": "不应出现在查询结果中",
     }
 
 
-def test_bug_list_filters_login_account_status_and_type(xiaoliang_project, monkeypatch, capsys):
+def test_bug_list_filters_login_account_project_status_and_type(xiaoliang_project, monkeypatch, capsys):
     todo = task(1)
 
     def api(method, path, token, data):
         assert (method, path, token, data) == ("GET", "/task/undoneList", "test-token", {})
         return {"list": [
             todo, task(2, status="重新打开", kind="Bug"), task(3, status="进行中"),
-            task(4, kind="需求"), task(5, owner=73), todo,
+            task(4, kind="需求"), task(5, owner=73), task(6, project_id=8),
+            task(7, project_id=None), todo,
         ]}
 
     monkeypatch.setattr("bulings.xiaoliang.request_api", api)
@@ -55,14 +58,19 @@ def test_bug_list_filters_login_account_status_and_type(xiaoliang_project, monke
 
 
 def test_bug_list_paginates_for_configured_identity_and_allows_override(xiaoliang_project, monkeypatch):
-    (xiaoliang_project / ".bulings" / "xiaoliang.json").write_text('{"assigneeId": "73"}', encoding="utf-8")
+    config = xiaoliang_project / ".bulings" / "xiaoliang.json"
+    config.write_text('{"projectId": "7", "assigneeId": "73"}', encoding="utf-8")
     calls = []
 
     def api(method, path, token, data):
         calls.append((method, path, data))
         if method == "GET":
             return {"list": [task(1)]}
-        pages = {1: [task(1)], 2: [task(2, owner=73, status="重新打开")], 3: []}
+        pages = {
+            1: [task(1), task(3, owner=73, project_id=8)],
+            2: [task(2, owner=73, status="重新打开")],
+            3: [],
+        }
         return {"list": pages[data["page"]]}
 
     monkeypatch.setattr("bulings.xiaoliang.request_api", api)
@@ -76,22 +84,29 @@ def test_bug_list_paginates_for_configured_identity_and_allows_override(xiaolian
     assert list_assigned_bugs(str(xiaoliang_project), "42")["assigneeId"] == "42"
     assert calls[-1][:2] == ("GET", "/task/undoneList")
 
+    config.write_text('{"projectId": "8", "assigneeId": "73"}', encoding="utf-8")
+    assert [bug["mark"] for bug in list_assigned_bugs(str(xiaoliang_project))["bugs"]] == ["BUG-3"]
 
-def test_bug_list_reports_malformed_response_and_missing_session(xiaoliang_project, monkeypatch):
+
+def test_bug_list_reports_malformed_response_and_missing_project(xiaoliang_project, monkeypatch):
     monkeypatch.setattr("bulings.xiaoliang.request_api", lambda *args: {})
     with pytest.raises(XiaoliangError, match="有效的工单列表"):
         list_assigned_bugs(str(xiaoliang_project))
-    with pytest.raises(XiaoliangError, match="扫码登录"):
+    with pytest.raises(XiaoliangError, match="projectId"):
         list_assigned_bugs(str(xiaoliang_project / "missing"))
+    (xiaoliang_project / ".bulings" / "xiaoliang.json").write_text('{"assigneeId": "42"}', encoding="utf-8")
+    with pytest.raises(XiaoliangError, match="projectId"):
+        list_assigned_bugs(str(xiaoliang_project))
 
 
-def test_installed_local_bug_list_accepts_list_without_mark(tmp_path):
-    (tmp_path / "Assets").mkdir()
-    (tmp_path / "ProjectSettings").mkdir()
-    install_workflow(tmp_path)
-    helper = tmp_path / ".cursor" / "skills" / "buling-bug" / "local_xiaoliang.py"
+def test_installed_local_bug_list_accepts_list_without_mark(xiaoliang_project):
+    (xiaoliang_project / "Assets").mkdir()
+    (xiaoliang_project / "ProjectSettings").mkdir()
+    install_workflow(xiaoliang_project)
+    helper = xiaoliang_project / ".cursor" / "skills" / "buling-bug" / "local_xiaoliang.py"
+    (xiaoliang_project / ".agents" / "skills" / "xiaoliang-pm" / ".session" / "token.txt").unlink()
     result = subprocess.run(
-        [sys.executable, "-X", "utf8", str(helper), "list", "--project", str(tmp_path)],
+        [sys.executable, "-X", "utf8", str(helper), "list", "--project", str(xiaoliang_project)],
         capture_output=True, encoding="utf-8", check=False,
     )
     assert result.returncode == 1

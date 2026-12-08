@@ -105,6 +105,8 @@ def _read_token(project: str) -> str:
 def _read_identity_file(path: Path) -> dict:
     try:
         data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except FileNotFoundError:
+        raise
     except (OSError, UnicodeError, ValueError) as error:
         raise XiaoliangError(f"无法读取小亮身份文件 {path.name}") from error
     if not isinstance(data, dict):
@@ -145,24 +147,38 @@ def _assigned_bug_rows(token: str, current_account: bool) -> Iterator[dict]:
 
 
 def list_assigned_bugs(project: str, assignee_id: str | None = None) -> dict:
+    config_path = Path(project) / ".bulings" / "xiaoliang.json"
+    try:
+        config = _read_identity_file(config_path)
+    except FileNotFoundError:
+        config = {}
+    project_id = _id(config.get("projectId"))
+    if not project_id:
+        raise XiaoliangError("请在当前工程的 .bulings/xiaoliang.json 中设置小亮项目的数字 projectId")
+
     token = _read_token(project)
     try:
         user = _read_identity_file(_session_dir(project) / "user.json")
+    except FileNotFoundError as error:
+        raise XiaoliangError("小亮会话缺少 user.json，请重新扫码登录") from error
     except XiaoliangError as error:
         raise XiaoliangError(f"{error}，请重新扫码登录") from error
     login_id = _id(user.get("id"))
     if not login_id:
         raise XiaoliangError("小亮会话缺少登录账号 ID，请重新扫码登录")
 
-    config = Path(project) / ".bulings" / "xiaoliang.json"
-    if assignee_id is None and config.exists():
-        assignee_id = _read_identity_file(config).get("assigneeId")
+    if assignee_id is None:
+        assignee_id = config.get("assigneeId")
     selected_id = login_id if assignee_id is None else _id(assignee_id)
     if not selected_id:
         raise XiaoliangError("小亮经办人 ID 必须是正整数")
 
     bugs = {}
     for row in _assigned_bug_rows(token, selected_id == login_id):
+        task_project = row.get("project_id")
+        task_project_id = task_project.get("id") if isinstance(task_project, dict) else task_project
+        if _id(task_project_id) != project_id:
+            continue
         kind = row.get("type_id")
         status = row.get("column_id")
         owner = row.get("owner_id")
@@ -177,7 +193,6 @@ def list_assigned_bugs(project: str, assignee_id: str | None = None) -> dict:
         title = row.get("title")
         if not task_id or not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*-\d+", mark) or not isinstance(title, str) or not title.strip():
             raise XiaoliangError("符合条件的小亮工单缺少编号、ID 或标题，无法生成完整列表")
-        task_project = row.get("project_id")
         bugs.setdefault(mark.upper(), {
             "mark": mark,
             "title": title,
