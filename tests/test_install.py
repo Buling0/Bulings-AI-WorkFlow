@@ -56,6 +56,10 @@ def test_init_overwrites_skills_and_keeps_existing_workflow() -> None:
             codex_skill = project / ".agents" / "skills" / name / "SKILL.md"
             assert codex_skill.read_bytes() == cursor_skill.read_bytes()
         assert (project / ".cursor" / "commands" / "BulingBug.md").is_file()
+        alias = project / ".cursor" / "commands" / "BuingBug.md"
+        assert ".cursor/commands/BulingBug.md" in alias.read_text(encoding="utf-8")
+        bug_skill = project / ".agents" / "skills" / "buling-bug" / "SKILL.md"
+        assert "/BuingBug" in bug_skill.read_text(encoding="utf-8").split("---", 2)[1]
         assert (project / ".cursor" / "commands" / "BulingIndie.md").is_file()
 
 

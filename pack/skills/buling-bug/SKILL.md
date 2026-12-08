@@ -1,6 +1,6 @@
 ---
 name: buling-bug
-description: 用户发送 /BulingBug、$buling-bug，或说「开始修 Bug」「开始修复缺陷」等明确要开始修 Bug 时使用。无指定工单时查询小亮中当前身份经办的待办和重新打开的 Bug，等待用户选择后批量修复。也支持直接指定工单，并在用户明确验收后逐单提交 SVN。
+description: 用户发送 /BulingBug、/BuingBug、$buling-bug，或说「开始修 Bug」「开始修复缺陷」等明确要开始修 Bug 时使用。单独发送命令时直接查询当前工程中当前身份经办的待办和重新打开的 Bug，等用户选择后批量修复。也支持直接指定工单，并在用户明确验收后逐单提交 SVN。
 ---
 
 # 批量 Bug 修复
@@ -11,7 +11,7 @@ description: 用户发送 /BulingBug、$buling-bug，或说「开始修 Bug」�
 
 ## 查询小亮和选择工单
 
-用户未指定工单就发出 `/BulingBug`、`$buling-bug` 或要求开始修 Bug 时，运行 `python .cursor/skills/buling-bug/local_xiaoliang.py list --project <工程路径>`。本地工具缺失时可用 `bulings bug-list --project <工程路径>`。在当前 Unity 工程的 `.bulings/xiaoliang.json` 中设置 `projectId`，填对应小亮项目的数字 ID。缺少项目 ID 时，提示用户补充配置后再查询。查询默认使用小亮登录账号，可在同一文件中设 `assigneeId`，或用 `--assignee-id <ID>` 临时指定经办人。查询权限来自当前登录会话，列表仅包含项目 ID 匹配的工单。
+用户未指定工单就发出 `/BulingBug`、`/BuingBug`、`$buling-bug` 或要求开始修 Bug 时，直接运行 `python .cursor/skills/buling-bug/local_xiaoliang.py list --project <工程路径>`。本地工具缺失时可用 `bulings bug-list --project <工程路径>`。在当前 Unity 工程的 `.bulings/xiaoliang.json` 中设置 `projectId`，填对应小亮项目的数字 ID。缺少项目 ID 时，提示用户补充配置后再查询。查询默认使用小亮登录账号，可在同一文件中设 `assigneeId`，或用 `--assignee-id <ID>` 临时指定经办人。查询权限来自当前登录会话，列表仅包含项目 ID 匹配的工单。
 
 登录会话缺失或过期时，使用下面的小闪扫码流程，确认登录后继续查询。查询报错时解释具体原因；查询成功但没有符合条件的工单时告知用户。只列出工具返回的待办和重新打开的 Bug。结果有工单时，按顺序编号，展示单号、标题、状态、所属项目（可用时）和链接，并按脱敏规则处理。请用户回复「全部」「1、3」、具体单号或「暂不修」。此时先等用户选择，不开始读取详情或修改工程。
 

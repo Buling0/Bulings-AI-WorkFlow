@@ -105,7 +105,7 @@ bulings init --project <Unity工程>
 
 ## 在 Codex 或 Cursor 里修复 bug
 
-在 Unity 工程运行 `bulings init --project <Unity工程>` 后，在 Cursor 输入 `/BulingBug`，或在 Codex 使用 `$buling-bug`。也可以直接说「开始修 Bug」。工作流查询小亮中当前身份经办且状态为「待办」或「重新打开」的缺陷，列出单号、标题、状态和链接。回复「全部」「1、3」或具体单号即可开始修选中的工单，也可以回复「暂不修」。发命令时直接附上单号或链接，可按指定工单启动批量修复。
+在 Unity 工程运行 `bulings init --project <Unity工程>` 后，在 Cursor 输入 `/BulingBug`，或在 Codex 使用 `$buling-bug`。也可以直接说「开始修 Bug」，`/BuingBug` 是兼容拼写。单独发命令会查询小亮中当前身份经办且状态为「待办」或「重新打开」的缺陷，列出单号、标题、状态和链接。回复「全部」「1、3」或具体单号即可开始修选中的工单，也可以回复「暂不修」。发命令时直接附上单号或链接，可按指定工单启动批量修复。
 
 在每个 Unity 工程的 `.bulings/xiaoliang.json` 中设置对应的小亮项目数字 ID，例如 `{"projectId": "123"}`。可以从本项目已有工单的接口详情字段 `project_id.id` 获取该 ID。工作流只列出该项目的工单，缺少项目 ID 时会提示补充配置。默认使用工程内的小亮扫码登录账号，需要指定经办人时可在同一文件中加上 `"assigneeId": "12345"`。工单可见性由登录账号权限决定。可运行 `bulings bug-list --project <Unity工程>` 验证配置，并用 `--assignee-id <小亮用户ID>` 临时指定经办人。会话过期时通过工程已有的小亮登录脚本重新扫码。
 
