@@ -1,20 +1,27 @@
-"""Unity 工程内本地调用小亮附件和状态接口。"""
+"""Unity 工程内本地查询小亮工单、读取附件和更新状态。"""
 import argparse
+import json
 import re
 import sys
 import tempfile
 from pathlib import Path
 
-from xiaoliang import XiaoliangError, download_attachment, list_attachments, update_from_session
+from xiaoliang import XiaoliangError, download_attachment, list_assigned_bugs, list_attachments, update_from_session
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["attachments", "status"])
+    parser.add_argument("action", choices=["list", "attachments", "status"])
     parser.add_argument("--project", required=True)
-    parser.add_argument("--mark", required=True)
+    parser.add_argument("--assignee-id")
+    parser.add_argument("--mark")
     args = parser.parse_args()
     try:
+        if args.action == "list":
+            print(json.dumps(list_assigned_bugs(args.project, args.assignee_id), ensure_ascii=False))
+            return 0
+        if not args.mark:
+            parser.error("attachments 和 status 需要 --mark <单号>")
         if args.action == "status":
             print(update_from_session(args.project, args.mark))
             return 0

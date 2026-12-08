@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import sys
@@ -20,6 +21,7 @@ HELP_TEXT = """用法
   bulings kb --project <Unity工程> --action <init|update|check> [--name <功能名>] [--model <模型>]
   bulings resume --project <Unity工程> --run <slug> [--confirm-flow | --no-flow]
   bulings bug-commit --project <Unity工程> --run <slug> --file <修复文件> [--file <修复文件> ...]
+  bulings bug-list --project <Unity工程> [--assignee-id <小亮用户ID>]
   bulings bug-status --project <Unity工程> --mark <单号>
   bulings bug-attachments --project <Unity工程> --mark <单号>
   bulings status --project <Unity工程> [--json]
@@ -77,6 +79,7 @@ class ParsedArgs:
     files: list[str] = field(default_factory=list)
     bug_title: str | None = None
     mark: str | None = None
+    assignee_id: str | None = None
     prefabs: list[str] = field(default_factory=list)
     name: str | None = None
     dev_spec: str | None = None
@@ -153,6 +156,11 @@ def dispatch(argv: list[str]) -> int:
     if args.command == "bug-commit":
         from bulings.bug_svn import commit_verified_bug
         return commit_verified_bug(project, args.run, args.files, args.bug_title)
+    if args.command == "bug-list":
+        from bulings.xiaoliang import list_assigned_bugs
+
+        print(json.dumps(list_assigned_bugs(project, args.assignee_id), ensure_ascii=False))
+        return 0
     if args.command == "bug-status":
         from bulings.xiaoliang import XiaoliangError, update_from_session
         try:
@@ -336,6 +344,7 @@ def parse_args(argv: list[str]) -> ParsedArgs:
         files=namespace.file or [],
         bug_title=namespace.bug_title,
         mark=namespace.mark,
+        assignee_id=namespace.assignee_id,
         prefabs=prefabs,
         name=namespace.name,
         dev_spec=namespace.dev_spec,
@@ -369,7 +378,7 @@ def _build_parser() -> BulingsParser:
     parser.add_argument(
         "command",
         nargs="?",
-        choices=["init", "run", "design", "split", "kb", "resume", "status", "doctor", "audit", "bug-commit", "bug-status", "bug-attachments"],
+        choices=["init", "run", "design", "split", "kb", "resume", "status", "doctor", "audit", "bug-commit", "bug-list", "bug-status", "bug-attachments"],
     )
     parser.add_argument("--help", "-h", action="store_true")
     parser.add_argument("--project")
@@ -378,6 +387,7 @@ def _build_parser() -> BulingsParser:
     parser.add_argument("--file", action="append")
     parser.add_argument("--bug-title")
     parser.add_argument("--mark")
+    parser.add_argument("--assignee-id")
     parser.add_argument("--name")
     parser.add_argument("--dev-spec", dest="dev_spec")
     parser.add_argument("--feature-doc", dest="feature_doc")

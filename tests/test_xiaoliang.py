@@ -1,8 +1,101 @@
-import pytest
-
+import json
+import subprocess
+import sys
 from pathlib import Path
 
-from bulings.xiaoliang import XiaoliangError, download_attachment, list_attachments, update_status
+import pytest
+
+from bulings.cli import main
+from bulings.install import install_workflow
+from bulings.xiaoliang import XiaoliangError, download_attachment, list_assigned_bugs, list_attachments, update_status
+
+
+@pytest.fixture
+def xiaoliang_project(tmp_path):
+    session = tmp_path / ".agents" / "skills" / "xiaoliang-pm" / ".session"
+    session.mkdir(parents=True)
+    (session / "token.txt").write_text("test-token", encoding="utf-8")
+    (session / "user.json").write_text('{"id": 42}', encoding="utf-8")
+    (tmp_path / ".bulings").mkdir()
+    return tmp_path
+
+
+def task(number, *, owner=42, status="待办", kind="缺陷"):
+    return {
+        "id": number,
+        "mark": f"BUG-{number}",
+        "title": "按钮无响应",
+        "column_id": {"title": status},
+        "type_id": {"name": kind},
+        "owner_id": {"id": owner},
+        "project_id": {"name": "示例项目"},
+        "description": "不应出现在查询结果中",
+    }
+
+
+def test_bug_list_filters_login_account_status_and_type(xiaoliang_project, monkeypatch, capsys):
+    todo = task(1)
+
+    def api(method, path, token, data):
+        assert (method, path, token, data) == ("GET", "/task/undoneList", "test-token", {})
+        return {"list": [
+            todo, task(2, status="重新打开", kind="Bug"), task(3, status="进行中"),
+            task(4, kind="需求"), task(5, owner=73), todo,
+        ]}
+
+    monkeypatch.setattr("bulings.xiaoliang.request_api", api)
+    assert main(["bug-list", "--project", str(xiaoliang_project)]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["assigneeId"] == "42"
+    assert [bug["mark"] for bug in result["bugs"]] == ["BUG-1", "BUG-2"]
+    assert result["bugs"][0] == {
+        "mark": "BUG-1", "title": "按钮无响应", "status": "待办",
+        "project": "示例项目", "link": "https://www.zhugeliang.work/task/1",
+    }
+
+
+def test_bug_list_paginates_for_configured_identity_and_allows_override(xiaoliang_project, monkeypatch):
+    (xiaoliang_project / ".bulings" / "xiaoliang.json").write_text('{"assigneeId": "73"}', encoding="utf-8")
+    calls = []
+
+    def api(method, path, token, data):
+        calls.append((method, path, data))
+        if method == "GET":
+            return {"list": [task(1)]}
+        pages = {1: [task(1)], 2: [task(2, owner=73, status="重新打开")], 3: []}
+        return {"list": pages[data["page"]]}
+
+    monkeypatch.setattr("bulings.xiaoliang.request_api", api)
+    result = list_assigned_bugs(str(xiaoliang_project))
+    assert result["assigneeId"] == "73"
+    assert [bug["mark"] for bug in result["bugs"]] == ["BUG-2"]
+    assert [(method, path, data["page"]) for method, path, data in calls] == [
+        ("POST", "/project/task/taskList", page) for page in (1, 2, 3)
+    ]
+    assert len({data["page_start_time"] for _, _, data in calls}) == 1
+    assert list_assigned_bugs(str(xiaoliang_project), "42")["assigneeId"] == "42"
+    assert calls[-1][:2] == ("GET", "/task/undoneList")
+
+
+def test_bug_list_reports_malformed_response_and_missing_session(xiaoliang_project, monkeypatch):
+    monkeypatch.setattr("bulings.xiaoliang.request_api", lambda *args: {})
+    with pytest.raises(XiaoliangError, match="有效的工单列表"):
+        list_assigned_bugs(str(xiaoliang_project))
+    with pytest.raises(XiaoliangError, match="扫码登录"):
+        list_assigned_bugs(str(xiaoliang_project / "missing"))
+
+
+def test_installed_local_bug_list_accepts_list_without_mark(tmp_path):
+    (tmp_path / "Assets").mkdir()
+    (tmp_path / "ProjectSettings").mkdir()
+    install_workflow(tmp_path)
+    helper = tmp_path / ".cursor" / "skills" / "buling-bug" / "local_xiaoliang.py"
+    result = subprocess.run(
+        [sys.executable, "-X", "utf8", str(helper), "list", "--project", str(tmp_path)],
+        capture_output=True, encoding="utf-8", check=False,
+    )
+    assert result.returncode == 1
+    assert "扫码登录" in result.stderr
 
 
 def test_updates_allowed_status_and_verifies():

@@ -39,7 +39,7 @@ python -m venv .venv
 
 | 工作流 | Codex 对话 | Cursor 对话 |
 | --- | --- | --- |
-| 批量修复 bug | `$buling-bug` + 单子链接 | `/BulingBug` + 单子链接 |
+| 批量修复 bug | `$buling-bug` 或「开始修 Bug」 | `/BulingBug` 或「开始修 Bug」 |
 | 工作模式功能开发 | `$buling-ai` + 策划案和预制体 | `/BulingAI` + 策划案和预制体 |
 | 独游模式策划与开发 | `$buling-indie` + 玩法灵感或策划案 | `/BulingIndie` + 玩法灵感或策划案 |
 
@@ -89,9 +89,13 @@ bulings init --project <Unity工程>
 
 这会安装 Cursor Skill 和 Codex 的 `$buling-bug` Skill。如果还没有 `<工程>/.bulings/workflow.yaml`，会写入一份示例。再次执行的覆盖范围见上面的部署说明。
 
-## 在 Codex 里修复 bug
+## 在 Codex 或 Cursor 里修复 bug
 
-在 Unity 工程运行 `bulings init --project <Unity工程>` 后，用 Codex 打开该工程，直接发送一个或多个 bug 单链接，并说明使用 `$buling-bug`。Codex 会逐条调查和修复，统一汇报待验证结果与需要确认的问题。用户明确验收修复通过后，每个 bug 单独提交一次 SVN，提交信息包含单号、标题和链接。若改动与其他 bug 或已有修改混在同一文件，须先处理提交范围。读取受权限保护的 bug 单需要 Codex 已有相应访问能力；不可访问时会询问补充内容。Codex 对话执行不需要 Cursor API key；现有 `bulings run` 命令仍使用 Cursor SDK，不会自动切换到 Codex。安装或更新技能后如未被发现，请重启 Codex 会话。
+在 Unity 工程运行 `bulings init --project <Unity工程>` 后，在 Cursor 输入 `/BulingBug`，或在 Codex 使用 `$buling-bug`。也可以直接说「开始修 Bug」。工作流查询小亮中当前身份经办且状态为「待办」或「重新打开」的缺陷，列出单号、标题、状态和链接。回复「全部」「1、3」或具体单号即可开始修选中的工单，也可以回复「暂不修」。发命令时直接附上单号或链接，可按指定工单启动批量修复。
+
+默认使用工程内的小亮扫码登录账号。需要使用指定经办人时，在目标 Unity 工程的 `.bulings/xiaoliang.json` 填写该用户在小亮里的数字 ID，例如 `{"assigneeId": "12345"}`。该设置仅影响查询范围，工单可见性仍由登录账号权限决定。排查查询时可使用 `bulings bug-list --project <Unity工程>`，也可加 `--assignee-id <小亮用户ID>` 临时指定经办人。会话过期时通过工程已有的小亮登录脚本重新扫码。
+
+对话会逐条调查和修复，统一汇报待验证结果与需要确认的问题。用户明确验收修复通过后，每个 bug 单独提交一次 SVN，提交信息包含单号、标题和链接。若改动与其他 bug 或已有修改混在同一文件，须先处理提交范围。Codex 对话执行无需 Cursor API key，`bulings run` 使用 Cursor SDK。安装或更新技能后如未被发现，请重启会话。
 
 静态分析不足时，Codex 可以添加以 bug 编号标记的临时日志（例如 `[BUG-123]`），在 Unity 中复现并检查客户端接收和处理的数据。无法自行复现时会说明需要的操作和日志；诊断结束后清理临时代码，后端数据疑似异常时提供证据并提请确认。
 

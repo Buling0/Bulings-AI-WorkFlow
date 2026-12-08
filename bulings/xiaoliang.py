@@ -1,9 +1,12 @@
-"""小亮状态流转；不记录凭据或完整工单内容。"""
+"""小亮工单查询和状态流转。"""
 from __future__ import annotations
 
 import json
 import re
+import time
+from collections.abc import Iterator
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
@@ -16,9 +19,9 @@ class XiaoliangError(Exception):
 def request_api(method: str, endpoint: str, token: str, data: dict) -> dict:
     url = "https://api.zhugeliang.work" + endpoint
     body = None
-    if method == "GET":
+    if method == "GET" and data:
         url += "?" + urlencode(data)
-    else:
+    elif method != "GET":
         body = json.dumps(data, ensure_ascii=False).encode("utf-8")
     request = Request(url, data=body, method=method, headers={
         "Authorization": "Bearer " + token, "Origin": "https://www.zhugeliang.work",
@@ -28,8 +31,14 @@ def request_api(method: str, endpoint: str, token: str, data: dict) -> dict:
     try:
         with urlopen(request, timeout=15) as response:
             payload = json.load(response)
+    except HTTPError as error:
+        if error.code == 401:
+            raise XiaoliangError("小亮登录会话已失效，请重新扫码登录") from error
+        raise XiaoliangError(f"小亮接口请求失败（HTTP {error.code}）") from error
     except Exception as error:
         raise XiaoliangError(f"小亮接口请求失败（{type(error).__name__}）") from error
+    if isinstance(payload, dict) and payload.get("code") == 1001:
+        raise XiaoliangError("小亮登录会话已失效，请重新扫码登录")
     if not isinstance(payload, dict) or payload.get("code") != 0:
         raise XiaoliangError(f"小亮接口返回错误，代码：{payload.get('code') if isinstance(payload, dict) else '无效响应'}")
     return payload.get("data")
@@ -79,23 +88,114 @@ def update_status(mark: str, token: str, api=request_api) -> str:
     return "已更新为开发完成待测试"
 
 
-def update_from_session(project: str, mark: str) -> str:
-    path = Path(project) / ".agents" / "skills" / "xiaoliang-pm" / ".session" / "token.txt"
+def _session_dir(project: str) -> Path:
+    return Path(project) / ".agents" / "skills" / "xiaoliang-pm" / ".session"
+
+
+def _read_token(project: str) -> str:
     try:
-        token = path.read_text(encoding="utf-8-sig").strip()
+        token = (_session_dir(project) / "token.txt").read_text(encoding="utf-8-sig").strip()
     except OSError as error:
         raise XiaoliangError("未找到小亮登录会话，请先使用工程的小亮技能扫码登录") from error
-    return update_status(mark, token)
+    if not token:
+        raise XiaoliangError("小亮登录会话为空，请先扫码登录")
+    return token
+
+
+def _read_identity_file(path: Path) -> dict:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, UnicodeError, ValueError) as error:
+        raise XiaoliangError(f"无法读取小亮身份文件 {path.name}") from error
+    if not isinstance(data, dict):
+        raise XiaoliangError(f"小亮身份文件 {path.name} 必须是 JSON 对象")
+    return data
+
+
+def _id(value: object) -> str:
+    value = str(value)
+    return value if re.fullmatch(r"[1-9][0-9]*", value) else ""
+
+
+def _task_rows(data: object) -> list[dict]:
+    rows = data.get("list") if isinstance(data, dict) else None
+    if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+        raise XiaoliangError("小亮接口未返回有效的工单列表")
+    return rows
+
+
+def _assigned_bug_rows(token: str, current_account: bool) -> Iterator[dict]:
+    if current_account:
+        yield from _task_rows(request_api("GET", "/task/undoneList", token, {}))
+        return
+
+    # taskList 受登录账号的可见权限约束，经办人按响应里的 owner_id 匹配。
+    body = {"page": 1, "size": 50, "list_keyword": "", "page_start_time": int(time.time()), "only_father": 0}
+    seen_pages = set()
+    while True:
+        rows = _task_rows(request_api("POST", "/project/task/taskList", token, dict(body)))
+        if not rows:
+            return
+        page_ids = frozenset(_id(row.get("id")) for row in rows)
+        if page_ids in seen_pages:
+            raise XiaoliangError("小亮工单分页重复，无法确认完整列表")
+        seen_pages.add(page_ids)
+        yield from rows
+        body["page"] += 1
+
+
+def list_assigned_bugs(project: str, assignee_id: str | None = None) -> dict:
+    token = _read_token(project)
+    try:
+        user = _read_identity_file(_session_dir(project) / "user.json")
+    except XiaoliangError as error:
+        raise XiaoliangError(f"{error}，请重新扫码登录") from error
+    login_id = _id(user.get("id"))
+    if not login_id:
+        raise XiaoliangError("小亮会话缺少登录账号 ID，请重新扫码登录")
+
+    config = Path(project) / ".bulings" / "xiaoliang.json"
+    if assignee_id is None and config.exists():
+        assignee_id = _read_identity_file(config).get("assigneeId")
+    selected_id = login_id if assignee_id is None else _id(assignee_id)
+    if not selected_id:
+        raise XiaoliangError("小亮经办人 ID 必须是正整数")
+
+    bugs = {}
+    for row in _assigned_bug_rows(token, selected_id == login_id):
+        kind = row.get("type_id")
+        status = row.get("column_id")
+        owner = row.get("owner_id")
+        if not isinstance(kind, dict) or str(kind.get("name", "")).strip().casefold() not in {"缺陷", "bug"}:
+            continue
+        if not isinstance(status, dict) or status.get("title") not in {"待办", "重新打开"}:
+            continue
+        if _id(owner.get("id") if isinstance(owner, dict) else owner) != selected_id:
+            continue
+        mark = str(row.get("mark", ""))
+        task_id = _id(row.get("id"))
+        title = row.get("title")
+        if not task_id or not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*-\d+", mark) or not isinstance(title, str) or not title.strip():
+            raise XiaoliangError("符合条件的小亮工单缺少编号、ID 或标题，无法生成完整列表")
+        task_project = row.get("project_id")
+        bugs.setdefault(mark.upper(), {
+            "mark": mark,
+            "title": title,
+            "status": status["title"],
+            "project": task_project.get("name", "") if isinstance(task_project, dict) else "",
+            "link": f"https://www.zhugeliang.work/task/{task_id}",
+        })
+    return {"assigneeId": selected_id, "bugs": list(bugs.values())}
+
+
+def update_from_session(project: str, mark: str) -> str:
+    return update_status(mark, _read_token(project))
 
 
 def list_attachments(project: str, mark: str) -> list[dict]:
     if not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*-\d+", mark):
         raise XiaoliangError("请提供有效的工单编号")
-    path = Path(project) / ".agents" / "skills" / "xiaoliang-pm" / ".session" / "token.txt"
-    try:
-        token = path.read_text(encoding="utf-8-sig").strip()
-    except OSError as error:
-        raise XiaoliangError("未找到小亮登录会话，请先扫码登录") from error
+    token = _read_token(project)
     detail = request_api("GET", "/project/task/detail", token, {"task_mark": mark})
     if not isinstance(detail, dict) or str(detail.get("mark", "")).upper() != mark.upper():
         raise XiaoliangError("未找到匹配的工单")
