@@ -1,0 +1,6 @@
+{
+  "name": "Bulings.Game.HotUpdate",
+  "rootNamespace": "Bulings.Game",
+  "references": ["Bulings.Indie.Foundation", "Bulings.Indie.DevTools"],
+  "autoReferenced": false
+}

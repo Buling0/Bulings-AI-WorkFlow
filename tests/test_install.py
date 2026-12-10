@@ -104,6 +104,38 @@ def test_init_rejects_a_directory_that_is_not_a_unity_project() -> None:
             install_workflow(directory)
 
 
+def test_indie_init_installs_packages_and_preserves_game_files(tmp_path, capsys) -> None:
+    import json
+
+    from bulings.cli import main
+    from bulings.config import load_workflow_config
+
+    _unity_project(tmp_path)
+    args = ["init", "--project", str(tmp_path)]
+    assert main([*args, "--indie"]) == 0
+    assert "Tools > Bulings" in capsys.readouterr().out
+    assert load_workflow_config(tmp_path).mode == "indie"
+    for name in ("com.bulings.indie-foundation", "com.bulings.indie-devtools"):
+        metadata = tmp_path / "Packages" / name / "package.json"
+        assert json.loads(metadata.read_text(encoding="utf-8"))["name"] == name
+    game_entry = tmp_path / "Assets/_Game/HotUpdate/GameEntry.cs"
+    table = tmp_path / "GameData/Data/demo.csv"
+    assert "GameEntry" in game_entry.read_text(encoding="utf-8")
+    game_entry.write_bytes(b"// project owned game entry\n")
+    table.unlink()
+    assert main(args) == 0
+    assert game_entry.read_bytes() == b"// project owned game entry\n"
+    assert not table.exists()
+
+
+def test_indie_init_does_not_switch_an_existing_work_project(tmp_path) -> None:
+    _unity_project(tmp_path)
+    install_workflow(tmp_path)
+    with pytest.raises(RuntimeError, match="已有工作模式配置"):
+        install_workflow(tmp_path, indie=True)
+    assert not (tmp_path / "Packages/com.bulings.indie-foundation").exists()
+
+
 def test_init_merges_unity_mcp_without_overwriting() -> None:
     import json
 

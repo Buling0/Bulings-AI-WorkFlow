@@ -1,0 +1,7 @@
+{
+  "name": "com.bulings.indie-foundation",
+  "version": "1.0.0",
+  "displayName": "Bulings Indie Foundation",
+  "description": "A small Unity game lifecycle, state machine, typed events, configuration and save framework.",
+  "unity": "2022.3"
+}

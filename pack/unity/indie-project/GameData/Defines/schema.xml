@@ -1,0 +1,7 @@
+<module name="game">
+    <bean name="Demo">
+        <var name="id" type="int"/>
+        <var name="title" type="string"/>
+    </bean>
+    <table name="TbDemo" value="Demo" input="demo.csv"/>
+</module>

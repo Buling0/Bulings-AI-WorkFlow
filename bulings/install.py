@@ -11,6 +11,8 @@ from bulings import svn_install
 from bulings.config import UnityMcpConfig, load_workflow_config, workflow_file
 
 INSTALL_STATE = Path(".bulings/install-state.json")
+INDIE_DEVTOOLS = Path("Packages/com.bulings.indie-devtools")
+INDIE_FOUNDATION = Path("Packages/com.bulings.indie-foundation")
 CODEX_SKILLS = ("buling-ai", "buling-bug", "buling-indie")
 # Published contents for files that changed after older installs without a record.
 LEGACY_BUG_SKILL = "54a5a5c2681d32c070b8796c0d0082d877728d908d7d4df15dfa863707c8e18c"
@@ -29,6 +31,7 @@ class InstallResult:
     config_written: bool
     mcp_written: bool = False
     svn_messages: tuple[str, ...] = ()
+    indie_tools_installed: bool = False
 
 
 def package_root() -> Path:
@@ -47,19 +50,43 @@ def is_unity_project(project_root: str | os.PathLike[str]) -> bool:
 
 
 def install_workflow(
-    project_root: str | os.PathLike[str], *, svn_ignore: bool = False, svn_clean_eol: bool = False,
+    project_root: str | os.PathLike[str], *, indie: bool = False,
+    svn_ignore: bool = False, svn_clean_eol: bool = False,
 ) -> InstallResult:
     root = Path(project_root).resolve()
     if not is_unity_project(root):
         raise RuntimeError(f"不是 Unity 工程（需要 Assets 和 ProjectSettings 目录）: {root}")
 
     pack = package_root() / "pack"
-    files = project_skill_files(pack)
+    skill_files = project_skill_files(pack)
     config_dest = workflow_file(root)
     state_dest = root / INSTALL_STATE
     mcp_dest = root / ".cursor" / "mcp.json"
-    check_install_paths(root, [*(root / path for path in files), config_dest, state_dest, mcp_dest])
+    check_install_paths(root, [config_dest, state_dest, mcp_dest])
     config = load_workflow_config(root)
+    config_written = not config_dest.exists()
+    if indie and not config_written and config.mode != "indie":
+        raise RuntimeError("工程已有工作模式配置。请先将 .bulings/workflow.yaml 的 mode 改为 indie。")
+    indie_tools = indie or config.mode == "indie"
+    files = skill_files.copy()
+    starter_files: set[Path] = set()
+    if indie_tools:
+        for name, dest, expected in (
+            ("indie-devtools", INDIE_DEVTOOLS, "package.json"),
+            ("indie-foundation", INDIE_FOUNDATION, "package.json"),
+            ("indie-project", Path("."), "Assets/_Game/HotUpdate/GameEntry.cs"),
+        ):
+            source_dir = pack / "unity" / name
+            if not (source_dir / expected).is_file():
+                raise RuntimeError(f"找不到独游基线：{source_dir / expected}")
+            collection = {
+                dest / source.relative_to(source_dir): source
+                for source in source_dir.rglob("*") if source.is_file()
+            }
+            files.update(collection)
+            if name == "indie-project":
+                starter_files.update(collection)
+    check_install_paths(root, [root / path for path in files])
 
     previous = {}
     if state_dest.exists():
@@ -78,6 +105,8 @@ def install_workflow(
         fingerprint = skill_fingerprint(data)
         installed[path.as_posix()] = fingerprint
         target = root / path
+        if path in starter_files and (path.as_posix() in previous or target.exists()):
+            continue
         if not target.exists():
             updates[target] = (None, data)
             continue
@@ -99,8 +128,8 @@ def install_workflow(
         try:
             folders = [Path(name) for name in (".cursor", ".agents", ".bulings") if (root / name).exists()]
             entries = svn_install.status(root, folders, recursive=True)
-            paths = set(files) | {INSTALL_STATE, config_dest.relative_to(root), mcp_dest.relative_to(root)}
-            candidates = generated_paths(root, set(files))
+            paths = set(skill_files) | {INSTALL_STATE, config_dest.relative_to(root), mcp_dest.relative_to(root)}
+            candidates = generated_paths(root, set(skill_files))
             svn_messages.extend(
                 svn_install.inspect_paths(root, sorted(paths | candidates), entries, clean_eol=svn_clean_eol)
             )
@@ -128,13 +157,17 @@ def install_workflow(
     state_data = (json.dumps(previous | installed, indent=2, sort_keys=True) + "\n").encode("utf-8")
     if not state_dest.exists() or state_dest.read_bytes() != state_data:
         write_install_file(state_dest, state_data)
-    config_written = not config_dest.exists()
     if config_written:
-        write_install_file(config_dest, (pack / "profiles" / "workflow.example.yaml").read_bytes())
+        if config_dest.exists():
+            raise RuntimeError("安装期间出现了项目配置，请检查 mode 后重试。")
+        template = (pack / "profiles" / "workflow.example.yaml").read_bytes()
+        if indie:
+            template = template.replace(b"mode: work", b"mode: indie", 1)
+        write_install_file(config_dest, template)
         config = load_workflow_config(root)
 
     mcp_written = install_unity_mcp(root, config.unity_mcp)
-    return InstallResult(config_written, mcp_written, tuple(svn_messages))
+    return InstallResult(config_written, mcp_written, tuple(svn_messages), indie_tools)
 
 
 def project_skill_files(pack: Path) -> dict[Path, Path]:

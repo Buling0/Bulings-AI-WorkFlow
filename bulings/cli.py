@@ -11,7 +11,8 @@ from bulings.config import RunOverrides
 from bulings.install import install_workflow, is_unity_project
 
 HELP_TEXT = """用法
-  bulings init --project <Unity工程> [--svn-ignore] [--svn-clean-eol]
+  bulings init --project <Unity工程> [--indie] [--svn-ignore] [--svn-clean-eol]
+  bulings indie-tables --project <Unity工程> [--luban-dll <Luban.dll>]
   bulings svn-check --project <Unity工程> --file <文件或目录> [--file <路径> ...] [--svn-clean-eol]
   bulings design --project <Unity工程> --idea <灵感文件或一段文字> [--name <策划案名>] [--model <模型>]
   bulings design --project <Unity工程> --name <策划案名> --decide <选项id>[,<选项id>] [--note "补充想法"] [--model <模型>]
@@ -89,6 +90,8 @@ class ParsedArgs:
     no_feature_doc: bool = False
     no_framework: bool = False
     no_flow: bool = False
+    indie: bool = False
+    luban_dll: str | None = None
     svn_ignore: bool = False
     svn_clean_eol: bool = False
     confirm_flow: bool = False
@@ -144,12 +147,22 @@ def dispatch(argv: list[str]) -> int:
         return 1
     project = os.path.abspath(args.project)
 
+    if args.indie and args.command != "init":
+        raise BulingsUsageError("--indie 仅适用于 init")
+    if args.luban_dll is not None and args.command != "indie-tables":
+        raise BulingsUsageError("--luban-dll 仅适用于 indie-tables")
     if args.svn_ignore and args.command != "init":
         raise BulingsUsageError("--svn-ignore 仅适用于 init")
     if args.svn_clean_eol and args.command not in {"init", "svn-check"}:
         raise BulingsUsageError("--svn-clean-eol 仅适用于 init 和 svn-check")
     if args.command == "init":
-        return init_command(project, svn_ignore=args.svn_ignore, svn_clean_eol=args.svn_clean_eol)
+        return init_command(project, indie=args.indie, svn_ignore=args.svn_ignore, svn_clean_eol=args.svn_clean_eol)
+    if args.command == "indie-tables":
+        from bulings.indie_tables import export_tables
+
+        for path in export_tables(project, args.luban_dll):
+            print(f"Luban 配置：{path.as_posix()}")
+        return 0
     if args.command == "svn-check":
         return svn_check_command(args, project)
     if args.command == "run":
@@ -219,14 +232,18 @@ def dispatch(argv: list[str]) -> int:
     return 1
 
 
-def init_command(project: str, *, svn_ignore: bool = False, svn_clean_eol: bool = False) -> int:
+def init_command(
+    project: str, *, indie: bool = False, svn_ignore: bool = False, svn_clean_eol: bool = False,
+) -> int:
     if not is_unity_project(project):
         print(f"不是 Unity 工程（需要 Assets 和 ProjectSettings 目录）: {project}", file=sys.stderr)
         return 1
-    result = install_workflow(project, svn_ignore=svn_ignore, svn_clean_eol=svn_clean_eol)
+    result = install_workflow(project, indie=indie, svn_ignore=svn_ignore, svn_clean_eol=svn_clean_eol)
     print(f"已安装 Skill 到 {os.path.join(project, '.cursor', 'skills')}")
     print(f"已安装 Codex 工作、独游和 bug 修复 Skill 到 {os.path.join(project, '.agents', 'skills')}")
     print(f"已安装快捷指令到 {os.path.join(project, '.cursor', 'commands')}（对话里输入 /BulingAI）")
+    if result.indie_tools_installed:
+        print("已安装独游工具包。Unity 菜单：Tools > Bulings。")
     if result.mcp_written:
         print(f"已写入 Unity MCP 配置 {os.path.join(project, '.cursor', 'mcp.json')}（需要在 Unity 里启动对应的 MCP 服务）")
     config_path = os.path.join(project, ".bulings", "workflow.yaml")
@@ -406,6 +423,8 @@ def parse_args(argv: list[str]) -> ParsedArgs:
         json=namespace.json,
         confirm_flow=namespace.confirm_flow,
         no_flow=namespace.no_flow,
+        indie=namespace.indie,
+        luban_dll=namespace.luban_dll,
         svn_ignore=namespace.svn_ignore,
         svn_clean_eol=namespace.svn_clean_eol,
         help=namespace.help,
@@ -421,13 +440,15 @@ def _build_parser() -> BulingsParser:
     parser.add_argument(
         "command",
         nargs="?",
-        choices=["init", "run", "design", "split", "kb", "resume", "status", "doctor", "audit", "bug-commit", "bug-list", "bug-status", "bug-attachments", "svn-check"],
+        choices=["init", "run", "design", "split", "kb", "resume", "status", "doctor", "audit", "bug-commit", "bug-list", "bug-status", "bug-attachments", "svn-check", "indie-tables"],
     )
     parser.add_argument("--help", "-h", action="store_true")
     parser.add_argument("--project")
     parser.add_argument("--design")
     parser.add_argument("--bug", dest="bug", action="append")
     parser.add_argument("--file", action="append")
+    parser.add_argument("--indie", action="store_true")
+    parser.add_argument("--luban-dll")
     parser.add_argument("--svn-ignore", action="store_true")
     parser.add_argument("--svn-clean-eol", action="store_true")
     parser.add_argument("--bug-title")

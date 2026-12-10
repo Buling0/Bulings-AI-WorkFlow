@@ -1,0 +1,9 @@
+<linker>
+  <assembly fullname="HybridCLR.Runtime" ignoreIfMissing="1">
+    <type fullname="HybridCLR.RuntimeApi" preserve="all" />
+    <type fullname="HybridCLR.HomologousImageMode" preserve="all" />
+  </assembly>
+  <assembly fullname="Bulings.Game.HotUpdate" ignoreIfMissing="1">
+    <type fullname="Bulings.Game.GameEntry" preserve="all" />
+  </assembly>
+</linker>

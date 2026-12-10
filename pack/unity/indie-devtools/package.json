@@ -1,0 +1,14 @@
+{
+  "name": "com.bulings.indie-devtools",
+  "version": "1.0.0",
+  "displayName": "Bulings Indie Dev Tools",
+  "description": "Unity Editor play-mode actions and local protocol simulation for indie games.",
+  "unity": "2022.3",
+  "samples": [
+    {
+      "displayName": "本地调试示例",
+      "description": "Registers debug actions and exercises a mock request and local receive callback.",
+      "path": "Samples~/QuickStart"
+    }
+  ]
+}

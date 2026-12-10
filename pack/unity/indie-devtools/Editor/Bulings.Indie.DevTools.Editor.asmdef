@@ -1,0 +1,6 @@
+{
+  "name": "Bulings.Indie.DevTools.Editor",
+  "rootNamespace": "Bulings.Indie.DevTools.Editor",
+  "references": ["Bulings.Indie.DevTools"],
+  "includePlatforms": ["Editor"]
+}

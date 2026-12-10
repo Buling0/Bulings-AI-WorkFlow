@@ -190,6 +190,8 @@ bulings audit --project <Unity工程> [--json]
 
 ## 独游模式
 
+新建 Unity 2022.3 工程后运行 `bulings init --project "<Unity工程>" --indie`，或在 Windows 用 `.\setup.cmd "<Unity工程>" --indie --skip-xiaoliang`。安装器会部署轻量主体框架、起步游戏、调试与协议模拟，以及 HybridCLR 和 Luban 的接入入口。Unity 打开 **Tools → Bulings → 创建起步场景** 即可开始。已有独游工程可直接重跑 `init` 安装，保留项目自有的游戏代码和表格。[独游工具包使用说明](docs/独游工具包.md)
+
 `workflow.yaml` 写 `mode: indie` 就用独游流程。它比工作模式多两道阶段：先是**策划案迭代**（`bulings design`，见下一节），然后是 **run 里的框架阶段**：
 
 1. **建立框架**：工程里还没有可用的 `.bulings/indie/framework.json` 时，先落一套能承接新玩法的骨架（启动与生命周期、服务、事件、状态、配置、存档），写框架清单和框架文档。这一阶段不写玩法功能。

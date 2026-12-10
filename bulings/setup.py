@@ -52,13 +52,14 @@ def main(argv: list[str] | None = None) -> int:
     options = parser.add_mutually_exclusive_group()
     options.add_argument("--login", action="store_true")
     options.add_argument("--skip-xiaoliang", action="store_true")
+    parser.add_argument("--indie", action="store_true", help="新工程使用独游模式并安装调试工具包")
     parser.add_argument("--svn-ignore", action="store_true", help="追加本地生成物的 SVN 忽略规则")
     parser.add_argument("--svn-clean-eol", action="store_true", help="修复安装文件仅有的 SVN 换行差异")
     args = parser.parse_args(argv)
 
     project = args.project.resolve()
     try:
-        result = install_workflow(project, svn_ignore=args.svn_ignore, svn_clean_eol=args.svn_clean_eol)
+        result = install_workflow(project, indie=args.indie, svn_ignore=args.svn_ignore, svn_clean_eol=args.svn_clean_eol)
     except ValueError:
         print("安装未完成：请检查项目 .bulings/workflow.yaml 的格式。", file=sys.stderr)
         return 1
@@ -69,9 +70,11 @@ def main(argv: list[str] | None = None) -> int:
     print("基础 Skill 已安装。请用 Codex 或 Cursor 重新打开 Unity 工程。")
     print("Codex：$buling-ai、$buling-indie、$buling-bug；Cursor：/BulingAI、/BulingIndie、/BulingBug。")
     print("编辑器操作需接通 Unity MCP；SVN 提交需目标工作副本和提交权限。")
+    if result.indie_tools_installed:
+        print("已安装独游工具包。Unity 菜单：Tools > Bulings。")
     for message in result.svn_messages:
         print(message)
-    if args.skip_xiaoliang:
+    if args.skip_xiaoliang or (result.indie_tools_installed and not args.login):
         return 0
     try:
         return 0 if configure_xiaoliang(project, login=args.login) else 2

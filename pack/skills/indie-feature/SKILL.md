@@ -52,6 +52,8 @@ indie:
 
 只在还没有可用框架时做（`framework.json` 不存在、不合法，或 `status` 还是 `draft`）。这一阶段**不写玩法功能**。
 
+通过 `bulings init --project <Unity工程> --indie` 部署的新工程已经有 `Packages/com.bulings.indie-foundation`、`Packages/com.bulings.indie-devtools`、`Assets/_Game/HotUpdate` 和 `GameData`。先检查并登记这些实际路径，复用 `GameBootstrap`、`GameContext`、`GameFlow`、`GameEvents`、`JsonSave` 和 `LubanJson`。起步场景可用 Unity 菜单 Tools → Bulings → 创建起步场景生成。HybridCLR 和 Luban 按项目实际启用情况检查，只有运行过目标平台验证才记录对应结果。
+
 1. 先读 [frameworks.md](frameworks.md)：选型、最小基线、目录与程序集约定、反模式。
 2. 再看工程现状：已有代码、程序集、`project.architecture` / `project.ui`。工程已有范式就服从它，不为了"规范"重写已有代码。
 3. 选一个**够用就停**的范式：默认零外部依赖的轻量自建基线。不要为了框架引入需要联网安装的包，也不要一上来就做 ECS、事件溯源这类超规格结构。
