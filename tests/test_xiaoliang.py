@@ -43,16 +43,20 @@ def test_bug_list_filters_login_account_project_status_and_type(xiaoliang_projec
         return {"list": [
             todo, task(2, status="重新打开", kind="Bug"), task(3, status="进行中"),
             task(4, kind="需求"), task(5, owner=73), task(6, project_id=8),
-            task(7, project_id=None), todo,
+            task(7, project_id=None), task(8, kind="优化"), task(9, kind="优化", status="重新打开"),
+            task(10, kind="优化", status="进行中"), task(11, kind="优化", owner=73),
+            task(12, kind="优化", project_id=8), todo,
         ]}
 
     monkeypatch.setattr("bulings.xiaoliang.request_api", api)
     assert main(["bug-list", "--project", str(xiaoliang_project)]) == 0
     result = json.loads(capsys.readouterr().out)
     assert result["assigneeId"] == "42"
-    assert [bug["mark"] for bug in result["bugs"]] == ["BUG-1", "BUG-2"]
+    assert [(bug["mark"], bug["type"]) for bug in result["bugs"]] == [
+        ("BUG-1", "缺陷"), ("BUG-2", "Bug"), ("BUG-8", "优化"), ("BUG-9", "优化"),
+    ]
     assert result["bugs"][0] == {
-        "mark": "BUG-1", "title": "按钮无响应", "status": "待办",
+        "mark": "BUG-1", "title": "按钮无响应", "type": "缺陷", "status": "待办",
         "project": "示例项目", "link": "https://www.zhugeliang.work/task/1",
     }
 
@@ -68,7 +72,7 @@ def test_bug_list_paginates_for_configured_identity_and_allows_override(xiaolian
             return {"list": [task(1)]}
         pages = {
             1: [task(1), task(3, owner=73, project_id=8)],
-            2: [task(2, owner=73, status="重新打开")],
+            2: [task(2, owner=73, status="重新打开", kind="优化")],
             3: [],
         }
         return {"list": pages[data["page"]]}

@@ -182,7 +182,8 @@ def list_assigned_bugs(project: str, assignee_id: str | None = None) -> dict:
         kind = row.get("type_id")
         status = row.get("column_id")
         owner = row.get("owner_id")
-        if not isinstance(kind, dict) or str(kind.get("name", "")).strip().casefold() not in {"缺陷", "bug"}:
+        kind_name = str(kind.get("name", "")).strip() if isinstance(kind, dict) else ""
+        if kind_name.casefold() not in {"缺陷", "bug", "优化"}:
             continue
         if not isinstance(status, dict) or status.get("title") not in {"待办", "重新打开"}:
             continue
@@ -196,6 +197,7 @@ def list_assigned_bugs(project: str, assignee_id: str | None = None) -> dict:
         bugs.setdefault(mark.upper(), {
             "mark": mark,
             "title": title,
+            "type": kind_name,
             "status": status["title"],
             "project": task_project.get("name", "") if isinstance(task_project, dict) else "",
             "link": f"https://www.zhugeliang.work/task/{task_id}",
