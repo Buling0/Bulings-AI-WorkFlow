@@ -6,8 +6,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from bulings.config import ProjectProfile
+from bulings.config import ProjectProfile, load_workflow_config
 from bulings.runner import ResumeCommand, RunState, _drive, _save_state, resume_workflow
+from bulings.views import build_status, status_json
 
 
 class FakeRun:
@@ -181,6 +182,54 @@ def test_indie_run_builds_the_framework_before_any_slice(tmp_path: Path) -> None
     assert agent.stages() == ["framework", "analyze", "implement", "document"]
     assert state.phase == "done"
     assert (tmp_path / ".bulings" / "indie" / "framework.json").is_file()
+
+
+@pytest.mark.parametrize(
+    ("result", "observation", "expected_status", "expected_code"),
+    [
+        ("passed", "Unity Play Mode 实际出现炮塔", "done", 0),
+        ("not_run", "编辑器未连接，按原步骤在 Play Mode 试放", "done", 0),
+        ("failed", "点击空格后没有炮塔", "blocked", 2),
+        ("pending", "", "in_progress", 2),
+        ("passed", "", "in_progress", 2),
+        (None, "", "in_progress", 2),
+    ],
+)
+def test_indie_playtest_gates_task_completion_and_reports_results(
+    tmp_path: Path, result: str | None, observation: str, expected_status: str, expected_code: int,
+) -> None:
+    _unity_project(tmp_path)
+    state = _state(tmp_path, framework_enabled=False)
+    plan = {"entry": "塔防测试场景", "steps": ["点击一块空格"], "expected": "出现炮塔"}
+    tasks_path = _write_tasks(tmp_path)
+
+    def write_playtest(prompt: str, prompts: list[str]) -> None:
+        if "「拆切片」阶段" in prompt:
+            assert "最小可玩切片" in prompt
+            payload = _tasks_payload()
+            payload["tasks"][0]["playtest"] = plan | {"result": "pending"}
+        elif "「实现一个切片」阶段" in prompt:
+            assert "塔防测试场景" in prompt
+            current = json.loads(tasks_path.read_text(encoding="utf-8"))["tasks"][0]
+            assert current["playtest"]["steps"] == plan["steps"]
+            payload = _tasks_payload(status="done")
+            if result is not None:
+                payload["tasks"][0]["playtest"] = plan | {"result": result, "observation": observation}
+        else:
+            assert "汇总 tasks.json 的试玩结果" in prompt
+            return
+        tasks_path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+
+    agent = FakeAgent(write_playtest)
+    assert _drive(agent, str(tmp_path), state, ProjectProfile(), False) == expected_code
+    task = json.loads(tasks_path.read_text(encoding="utf-8"))["tasks"][0]
+    assert task["status"] == expected_status
+    assert task["playtest"]["expected"] == plan["expected"]
+    assert ("document" in agent.stages()) == (expected_code == 0)
+    view = build_status(str(tmp_path), load_workflow_config(tmp_path))
+    recorded = json.loads(status_json(view))["runs"][0]["playtests"][0]
+    assert recorded["result"] == (result or "pending")
+    assert recorded["observation"] == observation
 
 
 def test_indie_stops_when_the_framework_is_not_ready(tmp_path: Path) -> None:

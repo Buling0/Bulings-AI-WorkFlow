@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import os
 import socket
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -26,7 +26,7 @@ from bulings.gdd import (
     read_gdd_plan,
     stage_title,
 )
-from bulings.tasks import read_task_file
+from bulings.tasks import playtest_completion_problem, read_task_file
 
 
 @dataclass
@@ -61,6 +61,7 @@ class RunView:
     done: int = 0
     total: int = 0
     blocked: list[dict[str, str]] = field(default_factory=list)
+    playtests: list[dict[str, str | list[str]]] = field(default_factory=list)
 
 
 @dataclass
@@ -142,7 +143,10 @@ def status_json(view: StatusView) -> str:
             "drift": view.framework.drift,
         },
         "runs": [
-            {"slug": item.slug, "phase": item.phase, "done": item.done, "total": item.total, "blocked": item.blocked}
+            {
+                "slug": item.slug, "phase": item.phase, "done": item.done, "total": item.total,
+                "blocked": item.blocked, **({"playtests": item.playtests} if item.playtests else {}),
+            }
             for item in view.runs
         ],
         "nextSteps": view.next_steps,
@@ -212,11 +216,17 @@ def _run_views(project_root: str) -> list[RunView]:
         tasks = read_task_file(entry / "tasks.json")
         if tasks is not None:
             view.total = len(tasks.tasks)
-            view.done = sum(1 for task in tasks.tasks if task.status == "done")
+            view.done = sum(
+                1 for task in tasks.tasks if task.status == "done" and not playtest_completion_problem(task)
+            )
             view.blocked = [
                 {"id": task.id, "reason": task.blocked_reason or "未写明原因"}
                 for task in tasks.tasks
                 if task.status == "blocked"
+            ]
+            view.playtests = [
+                {"id": task.id, "slice": task.slice or "", **asdict(task.playtest)}
+                for task in tasks.tasks if task.playtest is not None
             ]
         views.append(view)
     return views
@@ -276,10 +286,15 @@ def _run_lines(view: StatusView) -> list[str]:
     if not view.runs:
         return ["运行：还没有"]
     lines = ["运行："]
+    titles = {"pending": "待执行", "passed": "通过", "failed": "失败", "not_run": "未执行，待人工验证"}
     for item in view.runs:
         lines.append(f"  {item.slug}：{item.phase}（任务 {item.done}/{item.total}）")
         for blocked in item.blocked:
             lines.append(f"    阻断 {blocked['id']}：{blocked['reason']}")
+        for playtest in item.playtests:
+            lines.append(f"    试玩 {playtest['id']}：{titles.get(str(playtest['result']))} · {playtest['entry']}")
+            if playtest["observation"]:
+                lines.append(f"      {playtest['observation']}")
     return lines
 
 

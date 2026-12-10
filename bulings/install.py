@@ -12,12 +12,15 @@ from bulings.config import UnityMcpConfig, load_workflow_config, workflow_file
 
 INSTALL_STATE = Path(".bulings/install-state.json")
 CODEX_SKILLS = ("buling-ai", "buling-bug", "buling-indie")
-# These files changed in the release that introduced the install record.
+# Published contents for files that changed after older installs without a record.
 LEGACY_BUG_SKILL = "54a5a5c2681d32c070b8796c0d0082d877728d908d7d4df15dfa863707c8e18c"
 LEGACY_SKILL_HASHES = {
     ".agents/skills/buling-bug/SKILL.md": LEGACY_BUG_SKILL,
     ".cursor/skills/buling-bug/SKILL.md": LEGACY_BUG_SKILL,
     ".cursor/skills/buling-bug/svn_changelist.py": "716aa10f33fc3abfcbe4f812348025734539f7cec469d69fac6807ce7026decf",
+    ".cursor/skills/indie-feature/SKILL.md": "cb73bd29369ff137ad4d8e2f92a2f9e20da84bc506f1886ca1a00e4c8cb33de1",
+    ".cursor/skills/indie-feature/slice-spec-template.md": "da0b3db90b0c9b9349e3dabe0a8569b81ae097189384481228b5ae2025c4b9b8",
+    ".cursor/skills/indie-feature/feature-doc-template.md": "4d0b311074b04725a5f4029febfcdd510f8b4cb08aa211e6133b9fd1e04e7209",
 }
 
 

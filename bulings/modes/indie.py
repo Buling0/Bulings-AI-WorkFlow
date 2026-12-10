@@ -1,8 +1,6 @@
 """独游模式：先立框架，再按纵向切片做功能。
 
-和工作模式的差别只有两处，都收在这里：
-1. 正式写功能之前先过一道``框架阶段``（:func:`prepare`），把可扩展的最小框架落地；
-2. 拆出来的每项任务必须写明挂在哪个框架扩展点上（:func:`validate_indie_tasks`）。
+先建立最小框架，再计划可独立试玩的切片，并注明各任务的框架挂载点。
 """
 
 from __future__ import annotations
@@ -167,6 +165,9 @@ def indie_analyze_prompt(context: PromptContext) -> str:
         ]
     lines += [
         "同一能力的任务用同一个 slice 名；dependsOn 写真实前置。",
+        "新玩法优先安排能用占位资源跑完一轮核心循环的最小可玩切片，先验证最不确定的玩法假设。",
+        "玩家可感知的切片在最后一项任务写 playtest（entry、steps、expected、result: pending），"
+        "写出场景入口、可复现操作和可观察结果。纯基础设施可省略。",
         _protected_line(context.protected_paths),
         "不要创建 git commit。不要修改 .meta 的 guid。不要启动 Unity 批处理编译。",
         "拆切片的第一步是 Skill 的「缺失分析」：按策划 / 后端 / 美术 / 前端四类找缺什么。",
@@ -217,6 +218,16 @@ def indie_implement_prompt(context: PromptContext, task: FeatureTask, retry: boo
             f"确实需要新扩展点时，在 {context.framework_plan_path} 的 extensionPoints 里追加一项"
             "（name / howTo / path），不要改已有项，也不要把 status 改回 draft。"
         )
+    if task.playtest is not None:
+        playtest = task.playtest
+        lines += [
+            f"试玩入口：{playtest.entry}",
+            *[f"{index}. {step}" for index, step in enumerate(playtest.steps, 1)],
+            f"预期可观察结果：{playtest.expected}",
+            "保留 playtest 原计划。完成后根据实际运行写 result 和 observation，记录运行方式、实测结果或无法运行的原因。",
+            "实测通过写 passed；实测失败写 failed 并阻塞任务；本轮无法运行写 not_run，保留人工复测步骤。",
+            "编译通过只能作为编译证据，不算试玩通过。",
+        ]
     lines += [
         _protected_line(context.protected_paths),
         *_mcp_lines(context),
@@ -239,6 +250,7 @@ def indie_document_prompt(context: PromptContext) -> str:
         f"功能说明写入：{context.feature_doc_path}",
         "写清：功能做什么、入口、主要类型、数据流、挂载的框架点、新增的扩展点、"
         "如何在这个框架上继续扩展、已知限制、和策划不一致的地方。",
+        "汇总 tasks.json 的试玩结果、观察和待人工验证的入口及步骤。未记录的试玩写未记录。",
         "「未补齐的非阻断项」按策划 / 后端 / 美术 / 前端四类汇总：缺什么、现在用什么代替、什么时候要补；没有就写「无」。",
         "写完在最后回复里把这份非阻断清单再说一遍，别再改玩法代码。",
     ]

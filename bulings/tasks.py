@@ -1,13 +1,26 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
 
 TaskStatus = Literal["pending", "in_progress", "done", "blocked"]
 NextKind = Literal["task", "blocked", "waiting", "done"]
 STATUSES = {"pending", "in_progress", "done", "blocked"}
+PLAYTEST_RESULTS = {"pending", "passed", "failed", "not_run"}
+
+
+@dataclass(frozen=True)
+class Playtest:
+    entry: str
+    steps: list[str]
+    expected: str
+    result: str = "pending"
+    observation: str = ""
+
+    def plan(self) -> tuple[str, list[str], str]:
+        return self.entry, self.steps, self.expected
 
 
 @dataclass
@@ -24,6 +37,7 @@ class FeatureTask:
     # 独游模式用：纵向切片名，以及这条切片挂在哪些框架扩展点上。工作模式不写这两项。
     slice: str | None = None
     framework: list[str] = field(default_factory=list)
+    playtest: Playtest | None = None
 
 
 @dataclass
@@ -94,6 +108,11 @@ def select_next_task(tasks: list[FeatureTask]) -> NextTask:
     in_progress = next((task for task in tasks if task.status == "in_progress"), None)
     if in_progress is not None:
         return NextTask(kind="task", task=in_progress, retry=True)
+    unfinished_playtest = next(
+        (task for task in tasks if task.status == "done" and playtest_completion_problem(task)), None
+    )
+    if unfinished_playtest is not None:
+        return NextTask(kind="task", task=unfinished_playtest, retry=True)
 
     done = {task.id for task in tasks if task.status == "done"}
     pending = [task for task in tasks if task.status == "pending"]
@@ -108,6 +127,17 @@ def select_next_task(tasks: list[FeatureTask]) -> NextTask:
     if pending:
         return NextTask(kind="waiting", task=pending[0])
     return NextTask(kind="done")
+
+
+def playtest_completion_problem(task: FeatureTask) -> str:
+    playtest = task.playtest
+    if playtest is None:
+        return ""
+    if playtest.result == "failed":
+        return "试玩失败，需修复后重试"
+    if playtest.result == "pending" or not playtest.observation.strip():
+        return "试玩缺少结果或实际观察；未执行时记录原因及人工验证步骤"
+    return ""
 
 
 def validate_task_dependencies(tasks: list[FeatureTask]) -> list[str]:
@@ -200,17 +230,13 @@ def reopen_blocked_task(task_file: TaskFile, task_id: str | None) -> TaskFile | 
 
 
 def _replace_status(task: FeatureTask, status: TaskStatus) -> FeatureTask:
-    return FeatureTask(
-        id=task.id,
-        title=task.title,
-        goal=task.goal,
+    return replace(
+        task,
+        status=status,
         depends_on=list(task.depends_on),
         files=list(task.files),
         prefab_nodes=list(task.prefab_nodes),
         acceptance=list(task.acceptance),
-        status=status,
-        blocked_reason=task.blocked_reason,
-        slice=task.slice,
         framework=list(task.framework),
     )
 
@@ -232,6 +258,8 @@ def _task_to_dict(task: FeatureTask) -> dict[str, Any]:
         data["slice"] = task.slice
     if task.framework:
         data["framework"] = list(task.framework)
+    if task.playtest is not None:
+        data["playtest"] = asdict(task.playtest)
     return data
 
 
@@ -260,6 +288,9 @@ def _parse_task(value: object) -> FeatureTask | None:
         return None
     if not _is_optional_string_array(root.get("framework")):
         return None
+    playtest = _parse_playtest(root["playtest"]) if "playtest" in root else None
+    if "playtest" in root and playtest is None:
+        return None
 
     task = FeatureTask(
         id=root["id"],
@@ -272,10 +303,25 @@ def _parse_task(value: object) -> FeatureTask | None:
         status=status,  # type: ignore[arg-type]
         slice=slice_name if isinstance(slice_name, str) else None,
         framework=_as_string_list(root.get("framework")),
+        playtest=playtest,
     )
     if isinstance(blocked_reason, str) and blocked_reason.strip() != "":
         task.blocked_reason = blocked_reason
     return task
+
+
+def _parse_playtest(raw: object) -> Playtest | None:
+    value = _as_object(raw)
+    if value is None or not _non_empty(value.get("entry")) or not _non_empty(value.get("expected")):
+        return None
+    steps = value.get("steps")
+    if not _is_string_array(steps) or not steps or not all(_non_empty(step) for step in steps):
+        return None
+    result = value.get("result", "pending")
+    observation = value.get("observation", "")
+    if not isinstance(result, str) or result not in PLAYTEST_RESULTS or not isinstance(observation, str):
+        return None
+    return Playtest(value["entry"], list(steps), value["expected"], result, observation)
 
 
 def _as_object(value: object) -> dict[str, Any] | None:

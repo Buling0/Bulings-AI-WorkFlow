@@ -6,7 +6,7 @@ import os
 import sys
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -82,7 +82,9 @@ from bulings.prompts import (
     split_prompt,
 )
 from bulings.tasks import (
+    FeatureTask,
     mark_task_in_progress,
+    playtest_completion_problem,
     read_task_file,
     reopen_blocked_task,
     select_next_task,
@@ -920,7 +922,7 @@ def _run_analyze(
         if errors:
             state.phase = "analyze"
             _save_state(project_root, state)
-            print("分析结束但切片没有挂在框架上，已停止，未进入写代码：", file=sys.stderr)
+            print("切片分析结果未通过校验，已停止，未进入写代码：", file=sys.stderr)
             for item in errors:
                 print(f"- {item}", file=sys.stderr)
             print(_resume_hint(project_root, state.slug), file=sys.stderr)
@@ -1003,13 +1005,44 @@ def _run_implement(
         updated = None
         if updated_file is not None:
             updated = next((task for task in updated_file.tasks if task.id == nxt.task.id), None)
+            restored = _check_playtest_update(nxt.task, updated)
+            if restored is not None:
+                if updated is None:
+                    index = task_file.tasks.index(nxt.task)
+                    updated_file.tasks.insert(index, restored)
+                else:
+                    updated_file.tasks[updated_file.tasks.index(updated)] = restored
+                write_task_file(tasks_path, updated_file)
+                updated = restored
         if updated is None or updated.status != "done":
             state.phase = "implement"
             _save_state(project_root, state)
             status = updated.status if updated is not None else "缺失"
             print(f"任务 {nxt.task.id} 结束后状态为 {status}，已停止。", file=sys.stderr)
+            if updated is not None and updated.blocked_reason:
+                print(updated.blocked_reason, file=sys.stderr)
             print(_resume_hint(project_root, state.slug), file=sys.stderr)
             return 2
+        if updated.playtest is not None and updated.playtest.result == "not_run":
+            print(f"[任务 {updated.id}] 待人工试玩：{updated.playtest.observation}", file=sys.stderr)
+
+
+def _check_playtest_update(before: FeatureTask, after: FeatureTask | None) -> FeatureTask | None:
+    planned = before.playtest
+    if planned is not None and (after is None or after.playtest is None or after.playtest.plan() != planned.plan()):
+        return replace(
+            after or before,
+            status="in_progress",
+            playtest=replace(planned, result="pending", observation=""),
+            blocked_reason="原定试玩步骤或完成标准丢失或被修改，已恢复原计划。",
+        )
+    if after is None or after.status != "done":
+        return None
+    reason = playtest_completion_problem(after)
+    if not reason:
+        return None
+    failed = after.playtest is not None and after.playtest.result == "failed"
+    return replace(after, status="blocked" if failed else "in_progress", blocked_reason=reason)
 
 
 def _run_document(
