@@ -15,6 +15,8 @@ def main() -> int:
     options = parser.add_mutually_exclusive_group()
     options.add_argument("--login", action="store_true", help="重新启动小亮扫码登录")
     options.add_argument("--skip-xiaoliang", action="store_true", help="只安装基础 Skill")
+    parser.add_argument("--svn-ignore", action="store_true", help="追加本地生成物的 SVN 忽略规则")
+    parser.add_argument("--svn-clean-eol", action="store_true", help="修复安装文件仅有的 SVN 换行差异")
     try:
         args = parser.parse_args()
         path = args.project or input("Unity 工程路径：").strip().strip('"')
@@ -45,6 +47,10 @@ def main() -> int:
             command.append("--login")
         if args.skip_xiaoliang:
             command.append("--skip-xiaoliang")
+        if args.svn_ignore:
+            command.append("--svn-ignore")
+        if args.svn_clean_eol:
+            command.append("--svn-clean-eol")
         return subprocess.run(command, cwd=repo).returncode
     except SystemExit as error:
         return 1 if error.code else 0

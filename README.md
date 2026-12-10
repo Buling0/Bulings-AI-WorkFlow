@@ -18,7 +18,7 @@
 
 目标工程已有团队提供的小亮 Skill（`.agents/skills/xiaoliang-pm/scripts/login.mjs`）且电脑有 Node.js 时，脚本会启动扫码登录。已有项目会话文件时会跳过扫码，可用 `.\setup.cmd "工程路径" --login` 重跑登录。首次接入时，小亮 Skill 若未随工程提供，先从团队渠道获取并装进工程。工程中已有的小亮会话只供本机使用，请勿复制或提交 `.session/`。只需要基础 Skill 时，在命令末尾加 `--skip-xiaoliang`。
 
-一键配置会保留已有工作流配置及同名 MCP 服务。遇到内容不同的同名 Skill 或命令时，会列出冲突供核对。退出码 `0` 表示完成，`1` 表示基础安装失败，`2` 表示基础 Skill 已装好、小亮仍待接入。Unity 编辑器操作仍需要安装并启动 Unity MCP，Codex 需单独连接。SVN 提交仍需要本机 SVN 客户端、工程工作副本和账号权限。
+一键配置会保留已有工作流配置及同名 MCP 服务。重复安装时自动更新未被人工修改的 Skill 和命令，遇到本地修改或来源不明的同名文件时列出路径供核对。退出码 `0` 表示完成，`1` 表示基础安装失败，`2` 表示基础 Skill 已装好、小亮仍待接入。Unity 编辑器操作仍需要安装并启动 Unity MCP，Codex 需单独连接。SVN 提交仍需要本机 SVN 客户端、工程工作副本和账号权限。
 
 ## 部署：交给 AI
 
@@ -59,7 +59,7 @@ python -m venv .venv
 
 批量 bug 修复默认连续调查、修改和验证，不逐步请求确认；遇到阻断时只暂停受影响的单子，其他单子继续。无法执行的验证会在汇报中注明。SVN 提交和单子状态更新仍以用户确认修复成功为前提；平台权限审批仍然适用。命令行 `--bug` 批处理跳过功能流程图门禁，也不强制提供预制体。
 
-对话流水线会在修改干净的 SVN 文件前按工单编号建立本地更改列表，方便在 TortoiseSVN 中区分；提交前仍需核对列表与 diff。更改列表仅属于本地工作副本，同一文件只能属于一个列表，不能拆分多个工单在同一文件中的改动。新增、删除、冲突或归属不明的文件须单独处理，不会强行分组。
+对话流水线会在修改干净的 SVN 文件前按工单编号建立本地更改列表，方便在 TortoiseSVN 中区分。每轮结束时会移除本轮新关联且没有修改的文件标签。提交前仍需核对列表与 diff。更改列表仅属于本地工作副本，同一文件只能属于一个列表，不能拆分多个工单在同一文件中的改动。新增、删除、冲突或归属不明的文件须单独处理，不会强行分组。
 
 工作模式、独游模式和 bug 修复中，关联工单的 SVN 提交使用统一工具：取得用户提交授权并核对文件归属后，每张单独提交，message 为单号、完整标题、链接三行；缺少信息时不编造。共享文件、未版本控制或删除的文件需单独处理。用户和项目规则对提交时机的要求仍然适用。
 
@@ -67,7 +67,9 @@ python -m venv .venv
 
 工作和独游模式由工程 `.bulings/workflow.yaml` 的 `mode: work` 或 `mode: indie` 决定。独游入口要求 `mode: indie`。两端的对话直接执行 Skill；`bulings run`、`design` 等命令行 Agent 仍使用 Cursor SDK，不会使用 Codex 后端。安装时把共享规则放在 `.cursor/skills/`，Codex 入口从该目录读取规则；不要删除该目录。
 
-`init` 会更新工程内 `.cursor/skills/` 下同名 Skill 和 `.cursor/commands/` 下同名命令，并覆盖 `.agents/skills/` 下 `buling-ai`、`buling-indie`、`buling-bug` 的 `SKILL.md`；可能合并写入 `.cursor/mcp.json`。已有 `.bulings/workflow.yaml` 和 MCP 同名服务会保留。目标工程有自定义同名文件时，先备份或交给 AI 检查，不要直接覆盖。Codex 的 Unity MCP 需在 Codex 自己的配置中单独配置；`init` 写入的 Cursor MCP 配置不会自动配置 Codex。
+`init` 按文件安装和升级 Cursor Skill、快捷命令以及三个 Codex Skill 入口。`.bulings/install-state.json` 记录安装文件的内容指纹。已有的 `.bulings/workflow.yaml` 和 MCP 同名服务会保留。Codex 的 Unity MCP 需在 Codex 自己的配置中单独配置。
+
+SVN 工程安装时会列出可忽略的生成物，使用 `init --svn-ignore` 或一键配置的 `--svn-ignore` 才会写入规则。排查提交窗口里的空差异可使用 `bulings svn-check --project <Unity工程> --file <路径>`。对纯 LF/CRLF 差异，可再加 `--svn-clean-eol` 修复。详见[使用指南](docs/使用指南.md#23-仅本地不提交)。
 
 ## 准备命令行运行环境
 

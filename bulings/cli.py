@@ -11,7 +11,8 @@ from bulings.config import RunOverrides
 from bulings.install import install_workflow, is_unity_project
 
 HELP_TEXT = """用法
-  bulings init --project <Unity工程>
+  bulings init --project <Unity工程> [--svn-ignore] [--svn-clean-eol]
+  bulings svn-check --project <Unity工程> --file <文件或目录> [--file <路径> ...] [--svn-clean-eol]
   bulings design --project <Unity工程> --idea <灵感文件或一段文字> [--name <策划案名>] [--model <模型>]
   bulings design --project <Unity工程> --name <策划案名> --decide <选项id>[,<选项id>] [--note "补充想法"] [--model <模型>]
   bulings design --project <Unity工程> --name <策划案名> --finish [--force]
@@ -88,6 +89,8 @@ class ParsedArgs:
     no_feature_doc: bool = False
     no_framework: bool = False
     no_flow: bool = False
+    svn_ignore: bool = False
+    svn_clean_eol: bool = False
     confirm_flow: bool = False
     model: str | None = None
     run: str | None = None
@@ -141,8 +144,14 @@ def dispatch(argv: list[str]) -> int:
         return 1
     project = os.path.abspath(args.project)
 
+    if args.svn_ignore and args.command != "init":
+        raise BulingsUsageError("--svn-ignore 仅适用于 init")
+    if args.svn_clean_eol and args.command not in {"init", "svn-check"}:
+        raise BulingsUsageError("--svn-clean-eol 仅适用于 init 和 svn-check")
     if args.command == "init":
-        return init_command(project)
+        return init_command(project, svn_ignore=args.svn_ignore, svn_clean_eol=args.svn_clean_eol)
+    if args.command == "svn-check":
+        return svn_check_command(args, project)
     if args.command == "run":
         return run_command(args, project)
     if args.command == "design":
@@ -210,11 +219,11 @@ def dispatch(argv: list[str]) -> int:
     return 1
 
 
-def init_command(project: str) -> int:
+def init_command(project: str, *, svn_ignore: bool = False, svn_clean_eol: bool = False) -> int:
     if not is_unity_project(project):
         print(f"不是 Unity 工程（需要 Assets 和 ProjectSettings 目录）: {project}", file=sys.stderr)
         return 1
-    result = install_workflow(project)
+    result = install_workflow(project, svn_ignore=svn_ignore, svn_clean_eol=svn_clean_eol)
     print(f"已安装 Skill 到 {os.path.join(project, '.cursor', 'skills')}")
     print(f"已安装 Codex 工作、独游和 bug 修复 Skill 到 {os.path.join(project, '.agents', 'skills')}")
     print(f"已安装快捷指令到 {os.path.join(project, '.cursor', 'commands')}（对话里输入 /BulingAI）")
@@ -225,6 +234,38 @@ def init_command(project: str) -> int:
         print(f"已写入 {config_path}")
     else:
         print(f"已保留现有 {config_path}")
+    for message in result.svn_messages:
+        print(message)
+    return 0
+
+
+def svn_check_command(args: ParsedArgs, project: str) -> int:
+    from pathlib import Path
+
+    from bulings import svn_install
+
+    root = Path(project).resolve()
+    if not args.files:
+        raise BulingsUsageError("请通过 --file 指定要核对的 SVN 文件或目录")
+    if not svn_install.in_working_copy(root):
+        raise BulingsUsageError("目标工程不在 SVN 工作副本中。")
+    paths = []
+    for name in args.files:
+        path = root / name
+        resolved = path.resolve()
+        if not resolved.is_relative_to(root) or path.is_symlink():
+            raise BulingsUsageError(f"请指定工作副本内的普通路径：{name}")
+        relative = resolved.relative_to(root)
+        if any(part in {".svn", ".git"} for part in relative.parts):
+            raise BulingsUsageError(f"请指定工作副本内的普通路径：{name}")
+        if relative not in paths:
+            paths.append(relative)
+    entries = svn_install.status(root, paths)
+    messages = svn_install.inspect_paths(root, paths, entries, clean_eol=args.svn_clean_eol)
+    for message in messages:
+        print(message)
+    if not messages:
+        print("指定路径没有检测到 SVN 内容或属性修改。")
     return 0
 
 
@@ -365,6 +406,8 @@ def parse_args(argv: list[str]) -> ParsedArgs:
         json=namespace.json,
         confirm_flow=namespace.confirm_flow,
         no_flow=namespace.no_flow,
+        svn_ignore=namespace.svn_ignore,
+        svn_clean_eol=namespace.svn_clean_eol,
         help=namespace.help,
     )
 
@@ -378,13 +421,15 @@ def _build_parser() -> BulingsParser:
     parser.add_argument(
         "command",
         nargs="?",
-        choices=["init", "run", "design", "split", "kb", "resume", "status", "doctor", "audit", "bug-commit", "bug-list", "bug-status", "bug-attachments"],
+        choices=["init", "run", "design", "split", "kb", "resume", "status", "doctor", "audit", "bug-commit", "bug-list", "bug-status", "bug-attachments", "svn-check"],
     )
     parser.add_argument("--help", "-h", action="store_true")
     parser.add_argument("--project")
     parser.add_argument("--design")
     parser.add_argument("--bug", dest="bug", action="append")
     parser.add_argument("--file", action="append")
+    parser.add_argument("--svn-ignore", action="store_true")
+    parser.add_argument("--svn-clean-eol", action="store_true")
     parser.add_argument("--bug-title")
     parser.add_argument("--mark")
     parser.add_argument("--assignee-id")

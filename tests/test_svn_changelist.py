@@ -54,6 +54,14 @@ def test_real_svn_working_copy(tmp_path):
     subprocess.run(["svn", "add", str(target)], check=True, capture_output=True)
     subprocess.run(["svn", "commit", "-m", "initial", str(target)], check=True, capture_output=True)
     assert module.assign(str(work), "BUG-123", ["a.cs"]) == 1
+    clean = work / "clean.cs"
+    clean.write_text("original", encoding="utf-8")
+    subprocess.run(["svn", "add", str(clean)], check=True, capture_output=True)
+    subprocess.run(["svn", "commit", "-m", "initial", str(clean)], check=True, capture_output=True)
+    assert module.assign(str(work), "BUG-123", ["clean.cs"]) == 1
     target.write_text("changed", encoding="utf-8")
+    assert module.assign(str(work), "BUG-456", ["a.cs", "clean.cs"], release_clean=True) == 0
+    assert module.assign(str(work), "BUG-123", ["a.cs", "clean.cs"], release_clean=True) == 1
     status = subprocess.run(["svn", "status", "--changelist", "BUG-123", str(work)], check=True, capture_output=True, text=True)
     assert "a.cs" in status.stdout
+    assert "clean.cs" not in status.stdout

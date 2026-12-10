@@ -11,7 +11,7 @@ def _unity_project(root: Path) -> None:
     (root / "ProjectSettings").mkdir()
 
 
-def test_init_overwrites_skills_and_keeps_existing_workflow() -> None:
+def test_init_preserves_edited_skills_and_keeps_existing_workflow() -> None:
     with tempfile.TemporaryDirectory(prefix="bulings-install-") as directory:
         project = Path(directory)
         _unity_project(project)
@@ -37,13 +37,18 @@ def test_init_overwrites_skills_and_keeps_existing_workflow() -> None:
             assert (design_skill.parent / name).is_file()
 
         config_path.write_text("mode: indie\n", encoding="utf-8")
-        skill_path.write_text("stale\n", encoding="utf-8")
+        original = skill_path.read_bytes()
+        skill_path.write_text("local edit\n", encoding="utf-8")
+
+        with pytest.raises(RuntimeError, match=r"work-feature/SKILL\.md"):
+            install_workflow(project)
+        assert skill_path.read_text(encoding="utf-8") == "local edit\n"
+        skill_path.write_bytes(original)
 
         second = install_workflow(project)
         assert second.config_written is False
         assert config_path.read_text(encoding="utf-8") == "mode: indie\n"
         installed_skill = skill_path.read_text(encoding="utf-8")
-        assert installed_skill != "stale\n"
         assert "策划案" in installed_skill
         command_path = project / ".cursor" / "commands" / "BulingAI.md"
         entry_skill = project / ".cursor" / "skills" / "buling-ai" / "SKILL.md"
@@ -61,6 +66,36 @@ def test_init_overwrites_skills_and_keeps_existing_workflow() -> None:
         bug_skill = project / ".agents" / "skills" / "buling-bug" / "SKILL.md"
         assert "/BuingBug" in bug_skill.read_text(encoding="utf-8").split("---", 2)[1]
         assert (project / ".cursor" / "commands" / "BulingIndie.md").is_file()
+
+
+def test_init_upgrades_only_managed_files_and_preserves_eol(tmp_path, monkeypatch) -> None:
+    from bulings import install
+
+    project = tmp_path / "project"
+    project.mkdir()
+    _unity_project(project)
+    relative = Path(".cursor/skills/work-feature/SKILL.md")
+    source = tmp_path / "SKILL.md"
+    source.write_bytes(b"version one\n")
+    monkeypatch.setattr(install, "project_skill_files", lambda pack: {relative: source})
+
+    target = project / relative
+    target.parent.mkdir(parents=True)
+    # A legacy installation with identical content can be adopted without rewriting it.
+    target.write_bytes(b"version one\r\n")
+    extra = target.with_name("project-rules.md")
+    extra.write_bytes(b"project rules\n")
+    before = target.stat().st_mtime_ns
+    install_workflow(project)
+    assert target.stat().st_mtime_ns == before
+
+    source.write_bytes(b"version two\n")
+    install_workflow(project)
+    assert target.read_bytes() == b"version two\r\n"
+    assert extra.read_bytes() == b"project rules\n"
+    before = target.stat().st_mtime_ns
+    install_workflow(project)
+    assert target.stat().st_mtime_ns == before
 
 
 def test_init_rejects_a_directory_that_is_not_a_unity_project() -> None:
