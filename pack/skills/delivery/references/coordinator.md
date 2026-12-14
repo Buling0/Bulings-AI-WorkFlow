@@ -11,7 +11,7 @@
 | 设计 | `03-design` | 基于需求和证据做出的方案、职责和行为。 |
 | 计划 | `04-plan` | 可分别验收的结果、顺序、依赖和回滚。 |
 | 实施 | `05-implementation` | 工作区里的实际变化和执行结果。 |
-| 验证 | `06-validation` | 实际证据、结论、未验证边界和残留风险。 |
+| 验证 | `06-validation` | 实际证据、结论、未验证边界和残留风险。执行前读取 `bulings delivery rules --project <工程> --action validation`。 |
 
 ## 写作与边界
 

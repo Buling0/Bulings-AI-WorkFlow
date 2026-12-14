@@ -173,7 +173,7 @@ indie:
 3. 确实需要新扩展点时，在 `framework.json` 的 `extensionPoints` **追加**一项（`name` / `howTo` / `path`），不改已有项，不把 `status` 改回 `draft`。
 4. 实现中发现新的缺失：按「缺失分析」判断阻断与否。阻断就标 `blocked`，`blockedReason` 以类别开头写清缺什么，然后停止；非阻断就先用保守做法做完，记进「缺失与待补齐」。
 5. 遇到 `protectedPaths`，或必须改 `.meta` guid 才能完成时，标 `blocked` 并写 `blockedReason`，然后停止。
-6. 有 `playtest` 时按原计划验证，记录 `result` 和 `observation`。实际运行并达到预期写 `passed`，说明运行方式和观察结果。实测不符写 `failed`，任务设为 `blocked` 并写复现结果。当前无法运行时写 `not_run`，说明原因和人工复测方式。编译通过不能作为试玩通过的证据。主观手感和乐趣以玩家反馈为准。
+6. 按 [Unity MCP 验证顺序](../work-feature/unity-mcp.md#验证) 检查完成标准。有 `playtest` 时按原计划试玩，记录 `result` 和 `observation`。实际运行并达到预期写 `passed`，说明运行方式和观察结果。实测不符写 `failed`，任务设为 `blocked` 并写复现结果。当前无法运行时写 `not_run`，说明原因和人工复测方式。编译通过不能作为试玩通过的证据。主观手感和乐趣以玩家反馈为准。
 7. 代码完成且试玩通过或明确记录待人工试玩后，把任务标 `done`，开发说明把 `- [ ]` 改成 `- [x]`。暂时无法完成且不能靠假设解决时标 `blocked`，复选框保持未勾，写上原因。
 
 提示如果说明这是中断后的重做，或这项上次已阻塞：只修补这一项，不要重做已经 `done` 的任务。
