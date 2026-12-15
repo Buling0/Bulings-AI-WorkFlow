@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import subprocess
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -16,8 +18,10 @@ def ticket_message(mark: str, title: str, url: str) -> str:
     if not title.strip() or "\n" in title or "\r" in title:
         raise ValueError("标题必须为非空的单行文本")
     parsed = urlsplit(url)
+    numeric_task = re.fullmatch(r"https://www\.zhugeliang\.work/task/[0-9]+/?", url)
+    matches_mark = parsed.path.rstrip("/").split("/")[-1].upper() == mark.upper()
     if (parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password
-            or parsed.query or parsed.fragment or parsed.path.rstrip("/").split("/")[-1].upper() != mark.upper()
+            or parsed.query or parsed.fragment or not (matches_mark or numeric_task)
             or any(c.isspace() for c in url)):
         raise ValueError("链接必须是不含凭据或参数且与工单编号匹配的 HTTP(S) 链接")
     return f"{mark}\n{title.strip()}\n{url}"
@@ -41,7 +45,30 @@ def commit(project: str, mark: str, title: str, url: str, files: list[str]) -> i
     with tempfile.TemporaryDirectory(prefix="bulings-svn-message-") as directory:
         message_file = Path(directory) / "message.txt"
         message_file.write_text(message, encoding="utf-8", newline="\n")
-        return subprocess.run(["svn", "commit", "--depth", "empty", "--encoding", "UTF-8", "--file", str(message_file), "--", *paths], cwd=root).returncode
+        command = ["svn", "commit", "--depth", "empty", "--encoding", "UTF-8",
+                   "--file", str(message_file), "--", *paths]
+        result = subprocess.run(
+            command, cwd=root, stdout=subprocess.PIPE,
+            env={**os.environ, "LC_MESSAGES": "C", "LANGUAGE": "C"},
+        )
+    print(result.stdout.decode(errors="replace"), end="")
+    if result.returncode:
+        return 1
+    revision = "未知"
+    try:
+        match = re.search(rb"(?:^|\n)Committed revision ([0-9]+)\.\s*$", result.stdout)
+        if not match:
+            raise ValueError("无法识别修订号")
+        revision = match.group(1).decode()
+        log = subprocess.check_output(["svn", "log", "--xml", "-r", revision, "."], cwd=root)
+        entry = ET.fromstring(log).find("logentry")
+        if entry is None or entry.get("revision") != revision or entry.findtext("msg") != message:
+            raise ValueError("日志与工单不一致")
+    except (OSError, subprocess.CalledProcessError, ET.ParseError, ValueError) as error:
+        print(f"{mark} 已提交，修订号 {revision}，核验失败，禁止重提：{error}", file=sys.stderr)
+        return 2
+    print(f"{mark} r{revision} 三行日志核验通过")
+    return 0
 
 
 def main() -> int:

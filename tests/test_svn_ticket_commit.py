@@ -58,3 +58,21 @@ def test_bug_command_preserves_chinese_in_svn_log(tmp_path):
     assert commit_verified_bug(str(work), "BUG-123", ["file.cs"]) == 0
     result = subprocess.run(["svn", "log", "--xml", "-l", "1", str(target)], check=True, capture_output=True)
     assert ET.fromstring(result.stdout).findtext("logentry/msg") == "BUG-123\n【BUG】示例问题\nhttps://tracker.example.com/task/BUG-123"
+
+
+def test_numeric_task_and_failed_verification(tmp_path, monkeypatch):
+    url = "https://www.zhugeliang.work/task/12345"
+    assert module.ticket_message("BUG-123", "标题", url).endswith(url)
+    with pytest.raises(ValueError):
+        module.ticket_message("BUG-123", "标题", "https://example.com/task/12345")
+    (tmp_path / "file.cs").touch()
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append(command)
+        return subprocess.CompletedProcess(command, 0, b"Committed revision 42.")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(subprocess, "check_output", lambda *args, **kwargs: b"<log/>")
+    assert module.commit(str(tmp_path), "BUG-123", "标题", url, ["file.cs"]) == 2
+    assert len(calls) == 1

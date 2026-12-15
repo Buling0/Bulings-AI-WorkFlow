@@ -5,9 +5,10 @@ import json
 import re
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
+
+from bulings.install import package_root
 
 
 def _commit_message(content: str, title: str | None = None) -> str:
@@ -22,6 +23,8 @@ def _commit_message(content: str, title: str | None = None) -> str:
     raw = re.sub(r"\\([:.])", r"\1", raw).strip()
     lines = [line.strip() for line in raw.splitlines() if line.strip()]
     identifier = urlsplit(link).path.rstrip("/").rsplit("/", 1)[-1]
+    if lines and re.fullmatch(r"https://www\.zhugeliang\.work/task/[0-9]+/?", link):
+        identifier = lines[0]
     if not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*-\d+", identifier):
         raise ValueError("无法从链接确定 bug 单号")
     if lines and re.fullmatch(r"[A-Za-z][A-Za-z0-9]*-\d+", lines[0]) and lines[0] != identifier:
@@ -46,18 +49,13 @@ def commit_verified_bug(project: str, slug: str | None, files: list[str], title:
         source.relative_to((root / ".bulings" / "bug-inputs").resolve())
         content = source.read_text(encoding="utf-8")
         message = _commit_message(content, title)
-        targets = []
+        mark, resolved_title, url = message.split("\n")
+        script = package_root() / "pack/skills/buling-svn/svn_ticket_commit.py"
+        command = [sys.executable, str(script), "--project", str(root), "--mark", mark,
+                   "--title", resolved_title, "--url", url]
         for name in files:
-            target = (root / name).resolve()
-            target.relative_to(root)
-            if not target.is_file():
-                raise ValueError(f"提交目标必须是存在的文件：{name}")
-            targets.append(str(target))
-        with tempfile.TemporaryDirectory(prefix="bulings-svn-message-") as directory:
-            message_file = Path(directory) / "message.txt"
-            message_file.write_text(message, encoding="utf-8", newline="\n")
-            result = subprocess.run(["svn", "commit", "--depth", "empty", "--encoding", "UTF-8", "--file", str(message_file), "--", *targets], cwd=root)
-            return result.returncode
+            command.extend(["--file", name])
+        return subprocess.run(command).returncode
     except (OSError, ValueError, json.JSONDecodeError) as error:
         print(f"SVN 提交失败：{error}", file=sys.stderr)
         return 1

@@ -5,6 +5,8 @@ description: 用户发送 /BulingBug、/BuingBug、$buling-bug，或说「开始
 
 # 批量 Bug 修复
 
+验收后唯一提交入口为 `python .cursor/skills/buling-svn/svn_ticket_commit.py --project . --mark <单号> --title <完整标题> --url <原始链接> --file <文件> [--file <文件> ...]`。先读取 `.cursor/skills/buling-svn/SKILL.md`，逐单核对小亮详情中的编号、完整标题和链接（保留数字 ID）。禁止会话手写 `svn commit`、`svn ci` 或自建脚本代交。工具缺失、校验失败或执行异常时停止该单并报告，禁止降级提交。退出码 2 表示已提交但核验失败，只允许回读排查，禁止重提。
+
 当前 Cursor 或 Codex 对话就是执行者，不另起 `bulings run`。在 Unity 工程根目录工作，先读取工程 `AGENTS.md`、`.bulings/workflow.yaml` 和项目指定的权威规则与知识库路径；项目规则与本技能不一致时遵守项目规则和用户明确要求。遵守 protectedPaths，不修改 `.meta` 的 guid。修复代码按下文提交 SVN；知识库更新按下文单独提交 Git。
 
 执行前读取并遵守 `.cursor/skills/buling-privacy/SKILL.md`，处理单子、运行日志、汇报和提交信息时均适用。原始标题或链接包含敏感信息时，先按该规则征求提交格式决定，不得直接泄露。
