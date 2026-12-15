@@ -1247,6 +1247,9 @@ def _resolve_bug_input(bug_url: str | None, project_root: str) -> str:
         "用户粘贴的原始 bug 单内容：\n"
         f"{redact_sensitive(raw)}\n\n"
         "请使用 Agent 可用的网页/连接器能力读取该链接中的完整描述、复现步骤、期望结果、实际结果、环境和附件。\n"
+        "将游戏内验证列为修复后的必做任务，修改后自动继续。优先通过 Unity MCP 等待编译完成并进入 Play Mode，"
+        "按复现步骤触发目标行为，视觉问题查看实际画面，记录预期、实测和证据。失败时修复并重测，"
+        "确有阻断时记录尝试和 blockedReason。仅编译通过不得标记游戏内验证完成。\n"
         "如果链接不可访问或描述不足以安全定位问题，必须把缺失信息写入 tasks.json 的 blockedReason，停在分析阶段并向用户提问；不要猜测或直接改代码。\n",
         encoding="utf-8",
         newline="\n",
