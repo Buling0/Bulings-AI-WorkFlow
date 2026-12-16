@@ -80,6 +80,8 @@ description: 用户发送 /BulingBug、/BuingBug、$buling-bug，或说「开始
 
 ## 更新小亮单子状态
 
-用户验收通过且对应 SVN 提交成功后，执行 `python .cursor/skills/buling-bug/local_xiaoliang.py status --project <工程路径> --mark <单号>` 将状态设为「开发完成待测试」；不使用控制电脑或浏览器操作代替接口。本地工具缺失时可使用 `bulings bug-status --project <工程路径> --mark <单号>`。工具复用工程 `.agents/skills/xiaoliang-pm` 的登录会话，不输出或提交 token；它会检查可流转状态和权限，并回读确认。用户已确认修复时无需再次询问是否更改状态。若命令不可用，应说明需要安装当前工作流，不得猜测接口请求。提交失败、用户未验收、bug 尚有阻断或仅疑似修复时不要更改状态。
+用户验收通过且对应 SVN 提交成功后，逐单调用 Unity 工程内的状态脚本，将状态设为「开发完成待测试」。先确认 `<工程路径>/.cursor/skills/buling-bug/local_xiaoliang.py` 存在，再用已经验证可运行的 Python 和脚本绝对路径执行。在 PowerShell 中使用 `& "<Python 绝对路径>" "<工程路径>/.cursor/skills/buling-bug/local_xiaoliang.py" status --project "<工程路径>" --mark "<单号>"`。可用 `Get-Command python` 定位解释器，也可核对工程小亮 MCP 配置中的 Python `command` 路径，再用 `--version` 验证。该脚本无需 PATH 中有 `bulings`，批量处理时复用已验证的解释器和脚本路径。只有工程脚本确实缺失且已确认能运行工作流 CLI 时，才改用 `bulings bug-status --project <工程路径> --mark <单号>`。不要用控制电脑或浏览器操作代替接口。
+
+工具复用工程 `.agents/skills/xiaoliang-pm` 的登录会话，不输出或提交 token。它会检查流转权限并回读确认。用户已确认修复时无需再次询问是否更改状态。命令失败时保留工单号并报告工具实际错误，不得猜测接口请求。提交失败、用户未验收、bug 尚有阻断或仅疑似修复时不要更改状态。
 
 若无法登录、没有权限、目标状态不可选、更新接口的请求格式未确认或没有可用的操作方式，保留已成功的 SVN 提交，汇报具体单号、提交结果、状态更新失败原因和需要用户处理的事项；重试时先查询状态和提交结果，避免重复提交。批量执行时分别汇报每条的 SVN 和小亮状态，不能把状态更新失败说成成功。
