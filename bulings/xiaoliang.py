@@ -146,7 +146,7 @@ def _assigned_bug_rows(token: str, current_account: bool) -> Iterator[dict]:
         body["page"] += 1
 
 
-def list_assigned_bugs(project: str, assignee_id: str | None = None) -> dict:
+def _project_config(project: str) -> tuple[dict, str]:
     config_path = Path(project) / ".bulings" / "xiaoliang.json"
     try:
         config = _read_identity_file(config_path)
@@ -155,7 +155,11 @@ def list_assigned_bugs(project: str, assignee_id: str | None = None) -> dict:
     project_id = _id(config.get("projectId"))
     if not project_id:
         raise XiaoliangError("请在当前工程的 .bulings/xiaoliang.json 中设置小亮项目的数字 projectId")
+    return config, project_id
 
+
+def list_assigned_bugs(project: str, assignee_id: str | None = None) -> dict:
+    config, project_id = _project_config(project)
     token = _read_token(project)
     try:
         user = _read_identity_file(_session_dir(project) / "user.json")
@@ -203,6 +207,23 @@ def list_assigned_bugs(project: str, assignee_id: str | None = None) -> dict:
             "link": f"https://www.zhugeliang.work/task/{task_id}",
         })
     return {"assigneeId": selected_id, "bugs": list(bugs.values())}
+
+
+def get_project_ticket(project: str, mark: str) -> dict:
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*-\d+", mark):
+        raise XiaoliangError("请提供有效的工单编号")
+    _, project_id = _project_config(project)
+    detail = request_api("GET", "/project/task/detail", _read_token(project), {"task_mark": mark})
+    if not isinstance(detail, dict) or str(detail.get("mark", "")).upper() != mark.upper():
+        raise XiaoliangError("未找到匹配的工单")
+    ticket_project = detail.get("project_id")
+    if not isinstance(ticket_project, dict) or _id(ticket_project.get("id")) != project_id:
+        raise XiaoliangError("工单不属于当前配置的小亮项目")
+    return {
+        field: detail[field] for field in
+        ("id", "mark", "title", "description", "content", "type_id", "column_id", "project_id", "owner_id")
+        if field in detail
+    }
 
 
 def update_from_session(project: str, mark: str) -> str:

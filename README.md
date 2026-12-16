@@ -111,6 +111,19 @@ bulings init --project <Unity工程>
 
 在每个 Unity 工程的 `.bulings/xiaoliang.json` 中设置对应的小亮项目数字 ID，例如 `{"projectId": "123"}`。可以从本项目已有工单的接口详情字段 `project_id.id` 获取该 ID。工作流只列出该项目的工单，缺少项目 ID 时会提示补充配置。默认使用工程内的小亮扫码登录账号，需要指定经办人时可在同一文件中加上 `"assigneeId": "12345"`。工单可见性由登录账号权限决定。可运行 `bulings bug-list --project <Unity工程>` 验证配置，并用 `--assignee-id <小亮用户ID>` 临时指定经办人。会话过期时通过工程已有的小亮登录脚本重新扫码。
 
+### Codex 小亮 MCP
+
+重新运行 `setup.cmd` 更新目标工程。一键配置的小亮接入步骤会在缺少 `.codex/config.toml` 时生成该文件。工程已有配置，或使用 `bulings init` 安装时，可手动合并以下配置。将 Python 路径和 Unity 工程路径替换为本机绝对路径。同名服务已存在时，编辑已有表。生成的绝对路径供本机使用。
+
+```toml
+[mcp_servers.bulings-xiaoliang]
+command = 'C:\path\to\python.exe'
+args = ['D:\UnityProject\.cursor\skills\buling-bug\xiaoliang_mcp.py', '--project', 'D:\UnityProject']
+tool_timeout_sec = 120
+```
+
+信任该工程并重新打开 Codex 会话后，可以直接说「通过小亮 MCP 列出我的待办缺陷」或「通过小亮 MCP 查 GAME-123」。两个工具分别查询经办的待办或重新打开的缺陷与优化工单，以及按编号读取当前项目的工单详情。它们复用工程扫码会话，配置中无需填写令牌。
+
 对话会逐条调查和修复，统一汇报待验证结果与需要确认的问题。用户明确验收修复通过后，每个 bug 单独提交一次 SVN，提交信息包含单号、标题和链接。若改动与其他 bug 或已有修改混在同一文件，须先处理提交范围。Codex 对话执行无需 Cursor API key，`bulings run` 使用 Cursor SDK。安装或更新技能后如未被发现，请重启会话。
 
 静态分析不足时，Codex 可以添加以 bug 编号标记的临时日志（例如 `[BUG-123]`），在 Unity 中复现并检查客户端接收和处理的数据。无法自行复现时会说明需要的操作和日志；诊断结束后清理临时代码，后端数据疑似异常时提供证据并提请确认。

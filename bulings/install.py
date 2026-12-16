@@ -185,6 +185,7 @@ def project_skill_files(pack: Path) -> dict[Path, Path]:
     for name in CODEX_SKILLS:
         files[Path(".agents/skills") / name / "SKILL.md"] = skills / name / "SKILL.md"
     files[Path(".cursor/skills/buling-bug/xiaoliang.py")] = Path(__file__).with_name("xiaoliang.py")
+    files[Path(".cursor/skills/buling-bug/xiaoliang_mcp.py")] = Path(__file__).with_name("xiaoliang_mcp.py")
     return files
 
 

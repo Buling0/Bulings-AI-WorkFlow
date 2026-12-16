@@ -3,12 +3,34 @@
 from __future__ import annotations
 
 import argparse
+import json
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
-from bulings.install import install_workflow
+from bulings.install import check_install_paths, install_workflow
+
+
+def configure_codex_mcp(project: Path) -> None:
+    target = project / ".codex" / "config.toml"
+    check_install_paths(project, [target])
+    server = project / ".cursor" / "skills" / "buling-bug" / "xiaoliang_mcp.py"
+    entry = (
+        "[mcp_servers.bulings-xiaoliang]\n"
+        f"command = {json.dumps(sys.executable, ensure_ascii=False)}\n"
+        f"args = {json.dumps([str(server), '--project', str(project)], ensure_ascii=False)}\n"
+        "tool_timeout_sec = 120\n"
+    )
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with target.open("x", encoding="utf-8") as stream:
+            stream.write(entry)
+    except FileExistsError:
+        if target.read_text(encoding="utf-8-sig") != entry:
+            print("已保留现有 .codex/config.toml。请检查小亮 MCP 配置，可按 README 合并服务。")
+            return
+    print("已配置 Codex 小亮 MCP。信任工程并重新打开 Codex 会话后可使用。")
 
 
 def configure_xiaoliang(project: Path, *, login: bool) -> bool:
@@ -76,11 +98,18 @@ def main(argv: list[str] | None = None) -> int:
         print(message)
     if args.skip_xiaoliang or (result.indie_tools_installed and not args.login):
         return 0
+    mcp_configured = True
     try:
-        return 0 if configure_xiaoliang(project, login=args.login) else 2
+        configure_codex_mcp(project)
+    except (OSError, RuntimeError, UnicodeError) as error:
+        print(f"无法写入 Codex 小亮 MCP 配置（{type(error).__name__}）。请按 README 配置。", file=sys.stderr)
+        mcp_configured = False
+    try:
+        login_ready = configure_xiaoliang(project, login=args.login)
     except (OSError, KeyboardInterrupt):
         print("小亮登录未完成。基础 Skill 可以使用，可用 --login 重试。", file=sys.stderr)
         return 2
+    return 0 if login_ready and mcp_configured else 2
 
 
 if __name__ == "__main__":
