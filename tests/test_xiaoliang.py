@@ -7,7 +7,9 @@ import pytest
 
 from bulings.cli import main
 from bulings.install import install_workflow
-from bulings.xiaoliang import XiaoliangError, download_attachment, list_assigned_bugs, list_attachments, update_status
+from bulings.xiaoliang import (
+    XiaoliangError, download_attachment, get_project_ticket, list_assigned_bugs, list_attachments, update_status,
+)
 
 
 @pytest.fixture
@@ -115,6 +117,28 @@ def test_installed_local_bug_list_accepts_list_without_mark(xiaoliang_project):
     )
     assert result.returncode == 1
     assert "扫码登录" in result.stderr
+
+
+def test_detail_reads_comments_and_distinguishes_unavailable_from_empty(xiaoliang_project, monkeypatch):
+    comments = {"comments": [{"id": 3, "comment": "补充复现步骤", "name": "测试", "avatar_path": "/avatar"}]}
+
+    def api(method, endpoint, token, data):
+        assert method == "GET"
+        if endpoint == "/project/task/detail":
+            return task(1)
+        assert endpoint == "/project/taskComment/index"
+        assert data == {"task_id": "1"}
+        return comments
+
+    monkeypatch.setattr("bulings.xiaoliang.request_api", api)
+    ticket = get_project_ticket(str(xiaoliang_project), "BUG-1")
+    assert ticket["comments"] == [{"id": 3, "comment": "补充复现步骤", "name": "测试"}]
+    comments["comments"] = []
+    assert get_project_ticket(str(xiaoliang_project), "BUG-1")["comments"] == []
+    comments.clear()
+    ticket = get_project_ticket(str(xiaoliang_project), "BUG-1")
+    assert "comments" not in ticket
+    assert ticket["comments_error"]
 
 
 def test_updates_allowed_status_and_verifies():

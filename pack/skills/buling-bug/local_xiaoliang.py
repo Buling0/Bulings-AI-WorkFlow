@@ -6,12 +6,14 @@ import sys
 import tempfile
 from pathlib import Path
 
-from xiaoliang import XiaoliangError, download_attachment, list_assigned_bugs, list_attachments, update_from_session
+from xiaoliang import (
+    XiaoliangError, download_attachment, get_project_ticket, list_assigned_bugs, list_attachments, update_from_session,
+)
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["list", "attachments", "status"])
+    parser.add_argument("action", choices=["list", "detail", "attachments", "status"])
     parser.add_argument("--project", required=True)
     parser.add_argument("--assignee-id")
     parser.add_argument("--mark")
@@ -21,7 +23,10 @@ def main():
             print(json.dumps(list_assigned_bugs(args.project, args.assignee_id), ensure_ascii=False))
             return 0
         if not args.mark:
-            parser.error("attachments 和 status 需要 --mark <单号>")
+            parser.error(f"{args.action} 需要 --mark <单号>")
+        if args.action == "detail":
+            print(json.dumps(get_project_ticket(args.project, args.mark), ensure_ascii=False))
+            return 0
         if args.action == "status":
             print(update_from_session(args.project, args.mark))
             return 0

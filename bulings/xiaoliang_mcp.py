@@ -25,7 +25,7 @@ TOOLS = [
     },
     {
         "name": "get_ticket",
-        "description": "按编号读取当前 Unity 工程的小亮工单详情，例如 GAME-123。",
+        "description": "按编号读取当前 Unity 工程的小亮工单详情和补充评论，例如 GAME-123。评论读取失败时返回 comments_error。",
         "inputSchema": {
             "type": "object",
             "properties": {"mark": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]*-[0-9]+$"}},

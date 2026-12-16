@@ -213,17 +213,33 @@ def get_project_ticket(project: str, mark: str) -> dict:
     if not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*-\d+", mark):
         raise XiaoliangError("请提供有效的工单编号")
     _, project_id = _project_config(project)
-    detail = request_api("GET", "/project/task/detail", _read_token(project), {"task_mark": mark})
+    token = _read_token(project)
+    detail = request_api("GET", "/project/task/detail", token, {"task_mark": mark})
     if not isinstance(detail, dict) or str(detail.get("mark", "")).upper() != mark.upper():
         raise XiaoliangError("未找到匹配的工单")
     ticket_project = detail.get("project_id")
     if not isinstance(ticket_project, dict) or _id(ticket_project.get("id")) != project_id:
         raise XiaoliangError("工单不属于当前配置的小亮项目")
-    return {
+    result = {
         field: detail[field] for field in
         ("id", "mark", "title", "description", "content", "type_id", "column_id", "project_id", "owner_id")
         if field in detail
     }
+    try:
+        task_id = _id(detail.get("id"))
+        if not task_id:
+            raise XiaoliangError("工单详情缺少数字 ID")
+        data = request_api("GET", "/project/taskComment/index", token, {"task_id": task_id})
+        comments = data.get("comments") if isinstance(data, dict) else None
+        if not isinstance(comments, list) or any(not isinstance(comment, dict) for comment in comments):
+            raise XiaoliangError("小亮接口未返回有效的评论列表")
+        result["comments"] = [
+            {field: comment[field] for field in ("id", "name", "ctime", "comment", "image_path") if field in comment}
+            for comment in comments
+        ]
+    except XiaoliangError as error:
+        result["comments_error"] = str(error)
+    return result
 
 
 def update_from_session(project: str, mark: str) -> str:
