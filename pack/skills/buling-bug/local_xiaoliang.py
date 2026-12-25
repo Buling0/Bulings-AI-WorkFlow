@@ -7,16 +7,19 @@ import tempfile
 from pathlib import Path
 
 from xiaoliang import (
-    XiaoliangError, download_attachment, get_project_ticket, list_assigned_bugs, list_attachments, update_from_session,
+    XiaoliangError, accept_with_screenshots, download_attachment, get_project_ticket, list_assigned_bugs,
+    list_attachments, update_from_session,
 )
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["list", "detail", "attachments", "status"])
+    parser.add_argument("action", choices=["list", "detail", "attachments", "status", "accept"])
     parser.add_argument("--project", required=True)
     parser.add_argument("--assignee-id")
     parser.add_argument("--mark")
+    parser.add_argument("--revision")
+    parser.add_argument("--screenshot", type=Path, action="append", default=[])
     args = parser.parse_args()
     try:
         if args.action == "list":
@@ -29,6 +32,11 @@ def main():
             return 0
         if args.action == "status":
             print(update_from_session(args.project, args.mark))
+            return 0
+        if args.action == "accept":
+            if not args.revision or not args.screenshot:
+                parser.error("accept 需要 --revision <SVN修订号> 和 --screenshot <截图路径>")
+            print(accept_with_screenshots(args.project, args.mark, args.revision, args.screenshot))
             return 0
         files = list_attachments(args.project, args.mark)
         if not files:

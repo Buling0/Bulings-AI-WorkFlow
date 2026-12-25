@@ -8,7 +8,8 @@ import pytest
 from bulings.cli import main
 from bulings.install import install_workflow
 from bulings.xiaoliang import (
-    XiaoliangError, download_attachment, get_project_ticket, list_assigned_bugs, list_attachments, update_status,
+    XiaoliangError, accept_with_screenshots, download_attachment, get_project_ticket, list_assigned_bugs,
+    list_attachments, update_status,
 )
 
 
@@ -158,6 +159,43 @@ def test_updates_allowed_status_and_verifies():
         return detail if len(calls) == 1 else {**detail, "column_id": {"id": 2}}
     assert update_status("BUG-123", "secret", api) == "已更新为开发完成待测试"
     assert [c[0] for c in calls] == ["GET", "POST", "POST", "GET"]
+
+
+def test_acceptance_confirms_comment_before_status_and_retries_without_duplicate(xiaoliang_project, monkeypatch):
+    from urllib.parse import parse_qs, urlsplit
+
+    screenshot = xiaoliang_project / "accept.png"
+    screenshot.write_bytes(b"\x89PNG\r\n\x1a\nexample")
+    comments, calls = [], []
+    monkeypatch.setattr("bulings.xiaoliang.get_project_ticket", lambda *_: {"id": 1, "comments": comments})
+
+    def upload(token, key, content, mime):
+        calls.append("upload")
+        assert mime == "image/png"
+        return f"https://static.zhugeliang.work/{key}"
+
+    def api(method, endpoint, token, data):
+        calls.append("comment")
+        assert method == "POST"
+        params = parse_qs(urlsplit(endpoint).query)
+        comments.append({"comment": params["comment"][0], "image_path": params["image_path[]"]})
+        raise XiaoliangError("模拟写入成功但响应丢失")
+
+    def status(*args):
+        assert comments and comments[0]["image_path"]
+        calls.append("status")
+        return "已更新"
+
+    monkeypatch.setattr("bulings.xiaoliang._upload_acceptance_image", upload)
+    monkeypatch.setattr("bulings.xiaoliang.request_api", api)
+    monkeypatch.setattr("bulings.xiaoliang.update_status", status)
+    for _ in range(2):
+        assert "截图已确认" in accept_with_screenshots(str(xiaoliang_project), "BUG-1", "123", [screenshot])
+    assert calls == ["upload", "comment", "status", "status"]
+    screenshot.write_bytes(b"\x89PNG\r\n\x1a\nchanged")
+    with pytest.raises(XiaoliangError, match="截图不一致"):
+        accept_with_screenshots(str(xiaoliang_project), "BUG-1", "123", [screenshot])
+    assert calls == ["upload", "comment", "status", "status"]
 
 
 def test_refuses_unavailable_or_unauthorized_transition():

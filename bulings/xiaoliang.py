@@ -1,10 +1,14 @@
 """小亮工单查询和状态流转。"""
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import json
 import re
 import time
 from collections.abc import Iterator
+from email.utils import formatdate
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import urlencode
@@ -244,6 +248,95 @@ def get_project_ticket(project: str, mark: str) -> dict:
 
 def update_from_session(project: str, mark: str) -> str:
     return update_status(mark, _read_token(project))
+
+
+def _upload_acceptance_image(token: str, key: str, content: bytes, mime: str) -> str:
+    """Upload through the same temporary OSS credentials and bucket as task comments."""
+    credentials = request_api("GET", "/oss/config", token, {})
+    fields = ("accessKeyId", "accessKeySecret", "securityToken")
+    if not isinstance(credentials, dict) or any(not isinstance(credentials.get(f), str) or not credentials[f] for f in fields):
+        raise XiaoliangError("小亮未返回有效的截图上传授权")
+    date = formatdate(usegmt=True)
+    security_token = credentials["securityToken"]
+    canonical = f"PUT\n\n{mime}\n{date}\nx-oss-security-token:{security_token}\n/xiaoliang-static/{key}"
+    signature = base64.b64encode(hmac.new(
+        credentials["accessKeySecret"].encode(), canonical.encode(), hashlib.sha1,
+    ).digest()).decode()
+    request = Request(f"https://xiaoliang-static.oss-cn-hangzhou.aliyuncs.com/{key}", data=content, method="PUT", headers={
+        "Content-Type": mime, "Date": date, "x-oss-security-token": security_token,
+        "Authorization": f"OSS {credentials['accessKeyId']}:{signature}",
+    })
+    from urllib.request import HTTPRedirectHandler, build_opener
+
+    class NoRedirect(HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            return None
+
+    try:
+        with build_opener(NoRedirect).open(request, timeout=60) as response:
+            if response.status != 200:
+                raise XiaoliangError("截图上传未确认")
+    except (OSError, ValueError) as error:
+        raise XiaoliangError(f"截图上传失败（{type(error).__name__}）") from error
+    return f"https://static.zhugeliang.work/{key}"
+
+
+def accept_with_screenshots(project: str, mark: str, revision: str, screenshots: list[Path]) -> str:
+    """Publish verified acceptance evidence before transitioning the ticket."""
+    if not _id(revision) or not 1 <= len(screenshots) <= 8:
+        raise XiaoliangError("请提供 SVN 修订号及 1 至 8 张验收截图")
+    ticket = get_project_ticket(project, mark)
+    if "comments_error" in ticket:
+        raise XiaoliangError(f"无法核对已有评论：{ticket['comments_error']}")
+    task_id = _id(ticket.get("id"))
+    if not task_id:
+        raise XiaoliangError("工单缺少数字 ID")
+    images = {}
+    for path in screenshots:
+        try:
+            with path.open("rb") as stream:
+                content = stream.read(10 * 1024 * 1024 + 1)
+        except OSError as error:
+            raise XiaoliangError("验收截图不可读") from error
+        if not content or len(content) > 10 * 1024 * 1024:
+            raise XiaoliangError("验收截图为空或超过 10 MiB")
+        if content.startswith(b"\x89PNG\r\n\x1a\n"):
+            extension, mime = "png", "image/png"
+        elif content.startswith(b"\xff\xd8\xff"):
+            extension, mime = "jpg", "image/jpeg"
+        else:
+            raise XiaoliangError("验收截图必须为 PNG 或 JPEG")
+        digest = hashlib.sha256(content).hexdigest()
+        key = f"taskComment/bulings-{task_id}-{revision}-{digest}.{extension}"
+        images[key] = (content, mime)
+    urls = [f"https://static.zhugeliang.work/{key}" for key in images]
+    comment = f"验收通过（{mark.upper()}，SVN r{revision}），附实际测试截图。"
+
+    def confirmed(detail: dict) -> bool:
+        if "comments_error" in detail:
+            raise XiaoliangError(f"无法回读验收评论：{detail['comments_error']}")
+        for row in detail["comments"]:
+            if row.get("comment") == comment:
+                if row.get("image_path") == urls:
+                    return True
+                raise XiaoliangError("该修订已有验收评论，但截图不一致，请核对原验收记录")
+        return False
+
+    token = _read_token(project)
+    if not confirmed(ticket):
+        for key, (content, mime) in images.items():
+            _upload_acceptance_image(token, key, content, mime)
+        # 小亮网页使用 POST 查询参数，图片数组按 axios 的 brackets 格式编码。
+        params = [("task_id", task_id), ("comment", comment), *[("image_path[]", url) for url in urls]]
+        try:
+            request_api("POST", "/project/taskComment/store?" + urlencode(params), token, {})
+        except XiaoliangError:
+            if not confirmed(get_project_ticket(project, mark)):
+                raise
+        if not confirmed(get_project_ticket(project, mark)):
+            raise XiaoliangError("验收评论尚未回读确认，保留截图及修订号后重试")
+    status = update_status(mark, token, request_api)
+    return f"验收评论及 {len(urls)} 张截图已确认；{status}"
 
 
 def list_attachments(project: str, mark: str) -> list[dict]:
