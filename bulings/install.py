@@ -167,6 +167,7 @@ def install_workflow(
         config = load_workflow_config(root)
 
     mcp_written = install_unity_mcp(root, config.unity_mcp)
+    install_bug_batch_hooks(root)
     return InstallResult(config_written, mcp_written, tuple(svn_messages), indie_tools)
 
 
@@ -189,9 +190,46 @@ def project_skill_files(pack: Path) -> dict[Path, Path]:
     return files
 
 
+def install_bug_batch_hooks(root: Path) -> None:
+    """Merge the batch completion hooks without replacing existing user hooks."""
+    targets = [root / ".codex/hooks.json", root / ".cursor/hooks.json"]
+    check_install_paths(root, targets)
+    base = "python .cursor/skills/buling-bug/batch_progress.py --project . hook"
+    adapters = [
+        {"UserPromptSubmit": [{"hooks": [{"type": "command", "command": f"{base} codex prompt"}]}],
+         "Stop": [{"hooks": [{"type": "command", "command": f"{base} codex stop"}]}],
+         "Interrupt": [{"hooks": [{"type": "command", "command": f"{base} codex interrupt"}]}]},
+        {"beforeSubmitPrompt": [{"command": f"{base} cursor prompt"}],
+         "stop": [{"command": f"{base} cursor stop", "loop_limit": 30}]},
+    ]
+    for index, (target, specs) in enumerate(zip(targets, adapters)):
+        original = target.read_bytes() if target.exists() else None
+        try:
+            document = json.loads(original.decode("utf-8-sig")) if original is not None else ({"version": 1} if index else {})
+            hooks = document.setdefault("hooks", {})
+            if not isinstance(hooks, dict):
+                raise ValueError("hooks")
+            changed = False
+            for event, handlers in specs.items():
+                existing = hooks.setdefault(event, [])
+                if not isinstance(existing, list):
+                    raise ValueError(event)
+                for handler in handlers:
+                    if handler not in existing:
+                        existing.append(handler)
+                        changed = True
+        except (ValueError, TypeError, AttributeError) as error:
+            raise RuntimeError(f"无法合并批量修复 Hook：{target}") from error
+        if changed:
+            data = (json.dumps(document, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+            if target.exists() and target.read_bytes() != original:
+                raise RuntimeError(f"Hook 配置在安装期间发生改动：{target}")
+            write_install_file(target, data)
+
+
 def generated_paths(root: Path, files: set[Path]) -> set[Path]:
     caches = {path.parent / "__pycache__" for path in files if path.suffix == ".py"}
-    paths = files | caches | {INSTALL_STATE, Path(".bulings/runs"), Path(".agents/skills/xiaoliang-pm/.session")}
+    paths = files | caches | {INSTALL_STATE, Path(".bulings/runs"), Path(".bulings/bug-batches"), Path(".agents/skills/xiaoliang-pm/.session")}
     skill_dirs = {Path(*path.parts[:3]) for path in files if path.parts[1] == "skills"}
     containers = {Path(".cursor/skills"), Path(".cursor/commands"), Path(".agents/skills")}
     owned_dirs = {parent for path in files for parent in path.parents} | caches
