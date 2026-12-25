@@ -309,34 +309,45 @@ def accept_with_screenshots(project: str, mark: str, revision: str, screenshots:
         digest = hashlib.sha256(content).hexdigest()
         key = f"taskComment/bulings-{task_id}-{revision}-{digest}.{extension}"
         images[key] = (content, mime)
-    urls = [f"https://static.zhugeliang.work/{key}" for key in images]
     comment = f"验收通过（{mark.upper()}，SVN r{revision}），附实际测试截图。"
 
-    def confirmed(detail: dict) -> bool:
+    def missing_images(detail: dict) -> list[str]:
         if "comments_error" in detail:
             raise XiaoliangError(f"无法回读验收评论：{detail['comments_error']}")
+        # Both pre-commit test comments and formal acceptance comments carry the
+        # ticket ID and the SHA-256 of each original screenshot in the object name.
+        pattern = re.compile(
+            rf"https://static\.zhugeliang\.work/taskComment/bulings-(?:test-{task_id}|{task_id}-[1-9][0-9]*)-([0-9a-f]{{64}})\.(?:png|jpg)"
+        )
+        published = set()
         for row in detail["comments"]:
-            if row.get("comment") == comment:
-                if row.get("image_path") == urls:
-                    return True
-                raise XiaoliangError("该修订已有验收评论，但截图不一致，请核对原验收记录")
-        return False
+            paths = row.get("image_path")
+            if isinstance(paths, list):
+                for url in paths:
+                    match = pattern.fullmatch(url) if isinstance(url, str) else None
+                    if match:
+                        published.add(match.group(1))
+        return [key for key in images if hashlib.sha256(images[key][0]).hexdigest() not in published]
 
     token = _read_token(project)
-    if not confirmed(ticket):
-        for key, (content, mime) in images.items():
+    pending = missing_images(ticket)
+    if pending:
+        urls = []
+        for key in pending:
+            content, mime = images[key]
             _upload_acceptance_image(token, key, content, mime)
+            urls.append(f"https://static.zhugeliang.work/{key}")
         # 小亮网页使用 POST 查询参数，图片数组按 axios 的 brackets 格式编码。
         params = [("task_id", task_id), ("comment", comment), *[("image_path[]", url) for url in urls]]
         try:
             request_api("POST", "/project/taskComment/store?" + urlencode(params), token, {})
         except XiaoliangError:
-            if not confirmed(get_project_ticket(project, mark)):
+            if missing_images(get_project_ticket(project, mark)):
                 raise
-        if not confirmed(get_project_ticket(project, mark)):
+        if missing_images(get_project_ticket(project, mark)):
             raise XiaoliangError("验收评论尚未回读确认，保留截图及修订号后重试")
     status = update_status(mark, token, request_api)
-    return f"验收评论及 {len(urls)} 张截图已确认；{status}"
+    return f"验收评论及 {len(images)} 张截图已确认（{len(images) - len(pending)} 张已发送，未重复发送）；{status}"
 
 
 def list_attachments(project: str, mark: str) -> list[dict]:

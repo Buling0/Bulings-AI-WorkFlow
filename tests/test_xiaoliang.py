@@ -192,10 +192,20 @@ def test_acceptance_confirms_comment_before_status_and_retries_without_duplicate
     for _ in range(2):
         assert "截图已确认" in accept_with_screenshots(str(xiaoliang_project), "BUG-1", "123", [screenshot])
     assert calls == ["upload", "comment", "status", "status"]
-    screenshot.write_bytes(b"\x89PNG\r\n\x1a\nchanged")
-    with pytest.raises(XiaoliangError, match="截图不一致"):
-        accept_with_screenshots(str(xiaoliang_project), "BUG-1", "123", [screenshot])
-    assert calls == ["upload", "comment", "status", "status"]
+    # The same image may already have been sent before SVN submission.
+    import hashlib
+
+    digest = hashlib.sha256(screenshot.read_bytes()).hexdigest()
+    comments[:] = [{"comment": "游戏内验证通过", "image_path": [
+        f"https://static.zhugeliang.work/taskComment/bulings-test-1-{digest}.png"
+    ]}]
+    assert "1 张已发送" in accept_with_screenshots(str(xiaoliang_project), "BUG-1", "124", [screenshot])
+    assert calls == ["upload", "comment", "status", "status", "status"]
+    second = xiaoliang_project / "second.png"
+    second.write_bytes(b"\x89PNG\r\n\x1a\nchanged")
+    assert "1 张已发送" in accept_with_screenshots(str(xiaoliang_project), "BUG-1", "124", [screenshot, second])
+    assert calls == ["upload", "comment", "status", "status", "status", "upload", "comment", "status"]
+    assert len(comments[-1]["image_path"]) == 1
 
 
 def test_refuses_unavailable_or_unauthorized_transition():
