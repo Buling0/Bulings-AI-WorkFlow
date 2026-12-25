@@ -196,7 +196,8 @@ def main() -> int:
     project = args.project.resolve()
     if args.action == "hook":
         try:
-            print(json.dumps(handle_hook(project, args.platform, args.event, json.load(sys.stdin)), ensure_ascii=False))
+            # ASCII JSON escapes preserve Chinese instructions under Windows ACP pipes.
+            print(json.dumps(handle_hook(project, args.platform, args.event, json.load(sys.stdin.buffer))))
         except (OSError, ValueError, KeyError) as error:
             print(json.dumps({"systemMessage": f"BulingBug hook error: {type(error).__name__}"} if args.platform == "codex" else {}))
         return 0
@@ -238,7 +239,7 @@ def main() -> int:
             entry[args.stage] = args.evidence
     if args.action != "status":
         save(project, args.session, state)
-    print(json.dumps(state, ensure_ascii=False, indent=2))
+    print(json.dumps(state, indent=2))
     return 0
 
 
