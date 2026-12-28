@@ -104,11 +104,11 @@ def instruction(project: Path, session: str, state: dict) -> str:
     else:
         task = f'继续已授权批次，未完成项：{json.dumps(pending_tickets(state), ensure_ascii=False)}。逐单实际执行、编译、Unity 游戏内验证并保存截图。'
     return (
-        f"【BulingBug 自动续跑】{task} "
+        f"【BulingBug 自动续跑】先读取并执行 .cursor/skills/buling-bug/SKILL.md。{task} "
         f'通过 {prefix} checkpoint <单号> <details|modified|compiled|verified> --evidence "<实测依据>" 更新每一步；'
         'verified 还需 --screenshot "<实际截图绝对路径>"，可重复。'
         f'真实阻断用 {prefix} block <单号> --evidence "<具体原因及已尝试操作>"。'
-        "不要仅汇报或伪造进度；所有可做工作依序执行。最后统一等待用户验收，期间不提交 SVN、不发送评论或更新状态。"
+        "先核实根因和影响范围，再修改；verified 必须记录原缺陷和关联回归点的实测结果。最后统一等待用户验收。"
     )
 
 
@@ -131,7 +131,7 @@ def handle_hook(project: Path, platform: str, action: str, event: dict) -> dict:
                 state["paused"] = True
                 save(project, session, state)
             return {}
-        if re.match(r"^\s*(?:/BulingBug|/BuingBug|\$buling-bug)(?:\s|$)", prompt, re.I):
+        if re.match(r"^\s*(?:/BulingBug|/BuingBug|\$buling-bug)(?:\s|$)|^\s*(?:开始修(?:复)?\s*(?:bug|缺陷))(?=\s|[：:，。]|$)", prompt, re.I):
             explicit = marks_from(re.findall(MARK, prompt))
             state = new_state("running" if explicit else "listing", explicit)
         elif state and state["phase"] == "offered":
@@ -201,6 +201,7 @@ def main() -> int:
         except (OSError, ValueError, KeyError) as error:
             print(json.dumps({"systemMessage": f"BulingBug hook error: {type(error).__name__}"} if args.platform == "codex" else {}))
         return 0
+    args.session = args.session or os.environ.get("CODEX_THREAD_ID") or os.environ.get("CODEX_SESSION_ID") or os.environ.get("CURSOR_CONVERSATION_ID")
     if not args.session:
         parser.error("--session 必须为当前会话 ID")
     state = load(project, args.session)
@@ -235,6 +236,11 @@ def main() -> int:
                 if not screenshots or not all(valid_screenshot(path) for path in screenshots):
                     parser.error("需要实际存在的 PNG/JPEG 测试截图")
                 entry["screenshots"] = screenshots
+            else:
+                # Repeating an earlier stage invalidates evidence from the old revision.
+                for later_stage in STAGES[STAGES.index(args.stage) + 1:]:
+                    entry.pop(later_stage, None)
+                entry.pop("screenshots", None)
             entry.pop("blocked", None)
             entry[args.stage] = args.evidence
     if args.action != "status":

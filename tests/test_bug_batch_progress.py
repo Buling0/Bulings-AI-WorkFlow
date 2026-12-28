@@ -47,3 +47,23 @@ def test_stalled_batch_pauses_without_claiming_completion(tmp_path):
     state = batch.load(tmp_path, "stalled")
     assert state["paused"] and state["phase"] == "running"
     assert batch.pending_tickets(state)
+
+
+def test_natural_language_prompt_enforces_bug_skill(tmp_path):
+    result = batch.handle_hook(tmp_path, "codex", "prompt", {
+        "session_id": "natural", "prompt": "开始修 Bug RE-735",
+    })
+    assert "buling-bug/SKILL.md" in result["hookSpecificOutput"]["additionalContext"]
+    assert list(batch.load(tmp_path, "natural")["tickets"]) == ["RE-735"]
+
+
+def test_new_modification_invalidates_previous_validation(tmp_path, monkeypatch):
+    session = "revision"
+    state = batch.new_state("running", ["RE-735"])
+    state["tickets"]["RE-735"].update({stage: "old" for stage in batch.STAGES}, screenshots=["old.png"])
+    batch.save(tmp_path, session, state)
+    monkeypatch.setattr("sys.argv", [str(SCRIPT), "--project", str(tmp_path), "--session", session,
+                                     "checkpoint", "RE-735", "modified", "--evidence", "new fix"])
+    assert batch.main() == 0
+    state = batch.load(tmp_path, session)
+    assert batch.pending_tickets(state) == {"RE-735": ["compiled", "verified", "screenshots"]}
