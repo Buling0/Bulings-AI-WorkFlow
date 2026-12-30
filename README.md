@@ -111,9 +111,15 @@ bulings init --project <Unity工程>
 
 在每个 Unity 工程的 `.bulings/xiaoliang.json` 中设置对应的小亮项目数字 ID，例如 `{"projectId": "123"}`。可以从本项目已有工单的接口详情字段 `project_id.id` 获取该 ID。工作流只列出该项目的工单，缺少项目 ID 时会提示补充配置。默认使用工程内的小亮扫码登录账号，需要指定经办人时可在同一文件中加上 `"assigneeId": "12345"`。工单可见性由登录账号权限决定。可运行 `bulings bug-list --project <Unity工程>` 验证配置，并用 `--assignee-id <小亮用户ID>` 临时指定经办人。会话过期时通过工程已有的小亮登录脚本重新扫码。
 
-### Codex 小亮 MCP
+### Codex 和 Cursor 的小亮、小闪 MCP
 
-重新运行 `setup.cmd` 更新目标工程。一键配置的小亮接入步骤会在缺少 `.codex/config.toml` 时生成该文件。工程已有配置，或使用 `bulings init` 安装时，可手动合并以下配置。将 Python 路径和 Unity 工程路径替换为本机绝对路径。同名服务已存在时，编辑已有表。生成的绝对路径供本机使用。
+常规团队安装用 `setup.cmd "D:\UnityProject"`。安装器向 `.codex/config.toml` 和 `.cursor/mcp.json` 合并缺失的服务，保留 Unity 和同名配置。已有同名配置不同、被禁用或配置无法解析时请按提示核对。`bulings init` 不执行此注册步骤。
+
+旧工程遇到 Skill 冲突时，用 `setup.cmd "D:\UnityProject" --mcp-only` 只注册服务，不覆盖 Skill，不执行登录。该模式直接引用本机工作流仓库和 Python 环境，请保持路径有效，不要提交含本机路径的配置。旧版指令可能仍优先运行脚本，可直接指定使用 MCP。
+
+小闪服务 `bulings-xiaoshan` 依赖 Node.js 和工程内 `.agents/skills/xiaoshan-docs/scripts/` 下的 `lib.mjs`、`list.mjs`、`read.mjs`。缺少依赖时跳过。小闪文档登录独立于小亮，按需在工程根目录运行 `node .agents/skills/xiaoshan-docs/scripts/login.mjs`。用 `list_docs`、`read_doc` 传入节点 `uuid`，底层脚本可能在本地缓存或下载内容。只有元数据时无法确认正文。注册不验证远端权限或网络，重开可信工程后分别查询一条工单和有权限的文档验证。
+
+手动配置小亮的示例如下，路径需换成本机实际值。
 
 ```toml
 [mcp_servers.bulings-xiaoliang]

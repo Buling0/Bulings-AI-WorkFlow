@@ -6,11 +6,12 @@ import hashlib
 import hmac
 import json
 import re
+import socket
 import time
 from collections.abc import Iterator
 from email.utils import formatdate
 from pathlib import Path
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
@@ -39,6 +40,10 @@ def request_api(method: str, endpoint: str, token: str, data: dict) -> dict:
         if error.code == 401:
             raise XiaoliangError("小亮登录会话已失效，请重新扫码登录") from error
         raise XiaoliangError(f"小亮接口请求失败（HTTP {error.code}）") from error
+    except URLError as error:
+        if isinstance(error.reason, socket.gaierror):
+            raise XiaoliangError("小亮域名解析失败，请检查 DNS 和运行环境的网络权限") from error
+        raise XiaoliangError(f"小亮网络连接失败（{type(error.reason).__name__}）") from error
     except Exception as error:
         raise XiaoliangError(f"小亮接口请求失败（{type(error).__name__}）") from error
     if isinstance(payload, dict) and payload.get("code") == 1001:

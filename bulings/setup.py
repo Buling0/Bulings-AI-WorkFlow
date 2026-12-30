@@ -12,25 +12,75 @@ from pathlib import Path
 from bulings.install import check_install_paths, install_workflow
 
 
-def configure_codex_mcp(project: Path) -> None:
-    target = project / ".codex" / "config.toml"
-    check_install_paths(project, [target])
-    server = project / ".cursor" / "skills" / "buling-bug" / "xiaoliang_mcp.py"
-    entry = (
-        "[mcp_servers.bulings-xiaoliang]\n"
-        f"command = {json.dumps(sys.executable, ensure_ascii=False)}\n"
-        f"args = {json.dumps([str(server), '--project', str(project)], ensure_ascii=False)}\n"
-        "tool_timeout_sec = 120\n"
-    )
-    target.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        with target.open("x", encoding="utf-8") as stream:
-            stream.write(entry)
-    except FileExistsError:
-        if target.read_text(encoding="utf-8-sig") != entry:
-            print("已保留现有 .codex/config.toml。请检查小亮 MCP 配置，可按 README 合并服务。")
-            return
-    print("已配置 Codex 小亮 MCP。信任工程并重新打开 Codex 会话后可使用。")
+def configure_mcp(project: Path, server: Path) -> bool:
+    codex = project / ".codex/config.toml"
+    cursor = project / ".cursor/mcp.json"
+    check_install_paths(project, [codex, cursor])
+    if not server.is_file():
+        raise RuntimeError("缺少 MCP 服务脚本")
+    for name in (".bulings/xiaoliang.json", ".agents/skills/xiaoliang-pm/.session/token.txt",
+                 ".agents/skills/xiaoliang-pm/.session/user.json"):
+        if not (project / name).is_file():
+            print(f"未检测到 {name}，请核对小亮项目配置和登录状态。")
+    args = [str(server), "--project", str(project)]
+    entries = {"bulings-xiaoliang": {"command": sys.executable, "args": args}}
+    skill = project / ".agents/skills/xiaoshan-docs"
+    if shutil.which("node") and all((skill / "scripts" / name).is_file()
+                                    for name in ("list.mjs", "read.mjs", "lib.mjs")):
+        entries["bulings-xiaoshan"] = {"command": sys.executable, "args": args + ["--docs"]}
+        if not (skill / ".session/cookies.json").is_file():
+            print("未检测到小闪文档会话，请单独运行小闪 scripts/login.mjs 登录。")
+    else:
+        print("缺少 Node.js 或小闪文档脚本，跳过小闪 MCP。")
+
+    ok = True
+    for path in (codex, cursor):
+        try:
+            raw = path.read_bytes() if path.exists() else b""
+            text = raw.decode("utf-8-sig")
+            if path == codex:
+                if text.strip():
+                    if sys.version_info >= (3, 11):
+                        import tomllib
+                    else:
+                        import tomli as tomllib
+                    servers = tomllib.loads(text).get("mcp_servers", {})
+                else:
+                    servers = {}
+            else:
+                config = json.loads(text) if raw else {}
+                if not isinstance(config, dict):
+                    raise ValueError()
+                servers = config.setdefault("mcpServers", {})
+            if not isinstance(servers, dict):
+                raise ValueError()
+            missing = entries.keys() - servers.keys()
+            for name in entries.keys() & servers.keys():
+                current = servers[name]
+                if (not isinstance(current, dict) or current.get("enabled") is False
+                        or any(current.get(k) != v for k, v in entries[name].items())):
+                    print(f"已保留不同的同名配置，请核对 {path} 中的 {name}")
+                    ok = False
+            if missing:
+                if path == codex:
+                    extra = "".join(
+                        f"\n[mcp_servers.{name}]\ncommand = {json.dumps(sys.executable, ensure_ascii=False)}\n"
+                        f"args = {json.dumps(entries[name]['args'], ensure_ascii=False)}\ntool_timeout_sec = 120\n"
+                        for name in sorted(missing)
+                    )
+                    if text.strip():
+                        tomllib.loads(text + extra)
+                    output = raw + extra.encode()
+                else:
+                    servers.update({name: entries[name] for name in sorted(missing)})
+                    output = (json.dumps(config, ensure_ascii=False, indent=2) + "\n").encode()
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(output)
+            print(f"已检查 {path} 中的 {', '.join(entries)}，请在受信任的工程中重新打开会话。")
+        except (OSError, ValueError, ImportError) as error:
+            print(f"无法合并 {path}（{type(error).__name__}），请检查配置。", file=sys.stderr)
+            ok = False
+    return ok
 
 
 def configure_xiaoliang(project: Path, *, login: bool) -> bool:
@@ -72,6 +122,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="安装 Bulings 对话 Skill 并接入项目的小亮登录")
     parser.add_argument("--project", type=Path, required=True)
     options = parser.add_mutually_exclusive_group()
+    options.add_argument("--mcp-only", action="store_true", help="仅注册仓库中的 MCP 服务，保留工程 Skill")
     options.add_argument("--login", action="store_true")
     options.add_argument("--skip-xiaoliang", action="store_true")
     parser.add_argument("--indie", action="store_true", help="新工程使用独游模式并安装调试工具包")
@@ -81,6 +132,10 @@ def main(argv: list[str] | None = None) -> int:
 
     project = args.project.resolve()
     try:
+        if args.mcp_only:
+            if not all((project / name).is_dir() for name in ("Assets", "ProjectSettings")):
+                raise RuntimeError("请指定 Unity 工程")
+            return 0 if configure_mcp(project, Path(__file__).resolve().with_name("xiaoliang_mcp.py")) else 2
         result = install_workflow(project, indie=args.indie, svn_ignore=args.svn_ignore, svn_clean_eol=args.svn_clean_eol)
     except ValueError:
         print("安装未完成：请检查项目 .bulings/workflow.yaml 的格式。", file=sys.stderr)
@@ -100,9 +155,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     mcp_configured = True
     try:
-        configure_codex_mcp(project)
+        mcp_configured = configure_mcp(project, project / ".cursor/skills/buling-bug/xiaoliang_mcp.py")
     except (OSError, RuntimeError, UnicodeError) as error:
-        print(f"无法写入 Codex 小亮 MCP 配置（{type(error).__name__}）。请按 README 配置。", file=sys.stderr)
+        print(f"无法写入 MCP 配置（{type(error).__name__}）。请按 README 配置。", file=sys.stderr)
         mcp_configured = False
     try:
         login_ready = configure_xiaoliang(project, login=args.login)

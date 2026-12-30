@@ -13,6 +13,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="一键配置 Bulings 对话技能")
     parser.add_argument("project", nargs="?", help="Unity 工程路径")
     options = parser.add_mutually_exclusive_group()
+    options.add_argument("--mcp-only", action="store_true", help="仅注册 MCP，保留工程 Skill")
     options.add_argument("--login", action="store_true", help="重新启动小亮扫码登录")
     options.add_argument("--skip-xiaoliang", action="store_true", help="只安装基础 Skill")
     parser.add_argument("--indie", action="store_true", help="新工程使用独游模式并安装调试工具包")
@@ -37,13 +38,19 @@ def main() -> int:
         if subprocess.run([str(python), "-c", check], cwd=repo).returncode:
             parser.error("仓库里的 .venv 需要使用 Python 3.10 或更新版本。")
         module_check = [str(python), "-c", "import importlib.util, sys; sys.exit(importlib.util.find_spec(sys.argv[1]) is None)"]
-        if subprocess.run([*module_check, "yaml"], cwd=repo).returncode:
-            print("正在安装 PyYAML。", flush=True)
+        required = {"yaml": "PyYAML"}
+        if subprocess.run([str(python), "-c", "import sys; sys.exit(sys.version_info < (3, 11))"]).returncode:
+            required["tomli"] = "tomli"
+        missing = [pkg for mod, pkg in required.items() if subprocess.run([*module_check, mod], cwd=repo).returncode]
+        if missing:
+            print("正在安装工作流依赖。", flush=True)
             if subprocess.run([*module_check, "pip"], cwd=repo).returncode:
                 subprocess.run([str(python), "-m", "ensurepip"], cwd=repo, check=True)
-            subprocess.run([str(python), "-m", "pip", "install", "PyYAML"], cwd=repo, check=True)
+            subprocess.run([str(python), "-m", "pip", "install", *missing], cwd=repo, check=True)
 
         command = [str(python), "-m", "bulings.setup", "--project", str(project)]
+        if args.mcp_only:
+            command.append("--mcp-only")
         if args.login:
             command.append("--login")
         if args.skip_xiaoliang:
