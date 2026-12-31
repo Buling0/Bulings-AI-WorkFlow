@@ -40,6 +40,8 @@ description: 修复缺陷或优化工单。/BulingBug、/BuingBug、$buling-bug�
 
 ## 4. 用户验收后的交付
 
+BulingBug 中，用户回复“验收通过”“验收完成”即明确要求立即逐单提交 SVN，核验后发小亮截图评论并更新为「开发完成待测试」。同一轮直接执行，无需二次确认，不等待另发提交指令。仅处理当前批次已验证且用户验收通过的工单，指定部分时仅处理指定项。排除阻断项，遵守暂缓或限制指令，已提交的只补未完成步骤。
+
 仅对用户明确验收通过的工单执行以下步骤；该确认同时授权逐单 SVN 提交及小亮评论和状态更新。自动测试通过不等于用户验收。
 
 1. 读 .cursor/skills/buling-svn/SKILL.md，核对 status/diff、单号、完整标题、原始可访问链接；确认本单文件安全归属。唯一提交入口为 `python .cursor/skills/buling-svn/svn_ticket_commit.py --project . --mark <单号> --title <完整标题> --url <原始链接> --file <文件>`（多文件重复 --file）。禁止手写 svn commit/ci 或降级提交；退出码 2 已提交但核验失败，只回读，不重提。记录 SVN 修订号和三行 message 核验结果。敏感标题/链接按隐私规则先确认安全格式。

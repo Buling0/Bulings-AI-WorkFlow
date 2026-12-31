@@ -38,6 +38,24 @@ def test_selected_batch_requires_real_evidence_before_stop(tmp_path, platform, i
     assert batch.load(tmp_path, "batch-test")["phase"] == "awaiting_acceptance"
 
 
+def test_acceptance_routes_only_verified_tickets(tmp_path):
+    state = batch.new_state("awaiting_acceptance", ["RE-1", "RE-2"])
+    state["tickets"]["RE-1"]["verified"] = "tested"
+    state["tickets"]["RE-2"]["blocked"] = "login"
+    batch.save(tmp_path, "accepted", state)
+
+    def submit(prompt):
+        return batch.handle_hook(tmp_path, "codex", "prompt", {"session_id": "accepted", "prompt": prompt})
+
+    for prompt in ("验收通过", "确认验收完成。", "全部验收通过"):
+        msg = submit(prompt)["hookSpecificOutput"]["additionalContext"]
+        assert "RE-1" in msg and "RE-2" not in msg and "小亮 accept" in msg
+    for prompt in ("确认", "验收未通过", "验收通过，暂不提交", "RE-2 验收通过"):
+        assert submit(prompt) == {}
+    submit("暂停")
+    assert submit("验收通过") == {}
+
+
 def test_stalled_batch_pauses_without_claiming_completion(tmp_path):
     event = {"session_id": "stalled"}
     batch.save(tmp_path, "stalled", batch.new_state("running", ["RE-735"]))

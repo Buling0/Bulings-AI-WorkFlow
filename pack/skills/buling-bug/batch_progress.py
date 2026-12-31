@@ -126,6 +126,19 @@ def handle_hook(project: Path, platform: str, action: str, event: dict) -> dict:
         prompt = event.get("prompt", "")
         if not isinstance(prompt, str):
             return {}
+        if (platform == "codex" and state and state["phase"] == "awaiting_acceptance"
+                and not state.get("paused") and re.fullmatch(
+                    r"\s*(?:全部|确认)?验收(?:通过|完成)[。！!]?\s*", prompt)):
+            marks = [mark for mark, entry in state["tickets"].items()
+                     if entry.get("verified") and not entry.get("blocked")]
+            if not marks:
+                return {}
+            message = (
+                "核对本次回复对应的 BulingBug 待验收批次（" + "、".join(marks) + "）。"
+                "仅对本轮明确验收且未交付的工单，立即按 .cursor/skills/buling-bug/SKILL.md 第 4 节"
+                "逐单提交 SVN，核验后执行小亮 accept，无需二次确认。遵守用户限制，已提交的只补后续步骤，禁止重复提交。"
+            )
+            return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": message}}
         if prompt.strip() in ("暂停", "停止", "取消", "暂不修"):
             if state:
                 state["paused"] = True
